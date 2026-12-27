@@ -17,8 +17,8 @@ const real={
   },
   async me(){
     const {data:{session}}=await sb.auth.getSession();if(!session)return null;const u=session.user;
-    const [p,a]=await Promise.all([sb.from('profiles').select('username').eq('id',u.id).maybeSingle(),sb.from('admins').select('user_id').eq('user_id',u.id).maybeSingle()]);
-    return {id:u.id,email:u.email,username:ok(p)?.username||'viewer',admin:!!ok(a)}},
+    const [p,a]=await Promise.all([sb.from('profiles').select('username').eq('id',u.id).maybeSingle(),sb.from('admins').select('*').eq('user_id',u.id).maybeSingle()]);
+    return {id:u.id,email:u.email,username:ok(p)?.username||'viewer',admin:!!ok(a),owner:!!a.data?.owner}},
   async signUp(email,password,username){return !!ok(await sb.auth.signUp({email,password,options:{data:{username},emailRedirectTo:here()}})).session},
   async signIn(email,password){ok(await sb.auth.signInWithPassword({email,password}))},
   async signOut(){ok(await sb.auth.signOut({scope:'local'}))},
@@ -52,6 +52,9 @@ const real={
   async dropSong(s){if(!ok(await sb.from('songs').delete().eq('id',s.id).select()).length)throw Error('Only an admin can delete songs.');await wipe([s.audio_path,s.cover_path])},
   async orderSongs(list){for(const [i,s] of list.entries())if(s.position!==i+1&&!ok(await sb.from('songs').update({position:i+1}).eq('id',s.id).select()).length)throw Error('Only an admin can move songs.')},
   async stats(days){return ok(await sb.rpc('admin_stats',{days}))},
+  async admins(){return ok(await sb.rpc('admin_list'))},
+  async addAdmin(mail){ok(await sb.rpc('admin_add',{mail}))},
+  async dropAdmin(who){ok(await sb.rpc('admin_remove',{who}))},
   refresh:()=>site.refresh()
 };
 // Files next to the site (videos/...) stay, only uploads are removed
@@ -60,7 +63,7 @@ const wipe=async l=>{const f=l.filter(p=>p&&!p.startsWith('songs/'));if(f.length
 const here=()=>location.origin+location.pathname;
 
 // ----- Demo: lives in memory until the page reloads
-let mem=null;const seenHere=[],opened=new Date().toISOString();
+let mem=null,team=[{id:'1',email:'admin@example.com',username:'Demo admin',owner:true}];const seenHere=[],opened=new Date().toISOString();
 const demo={
   async boot(){},async me(){return mem&&{...mem}},
   async signUp(email,_,username){mem={email,username,admin:false};return true},
@@ -79,6 +82,9 @@ const demo={
     const count=l=>Object.values(l.reduce((o,e)=>{const k=e.kind+e.detail;(o[k]??={...e,n:0}).n++;return o},{})).sort((a,b)=>b.n-a.n),h=new Date().getHours(),d=new Date(),day=[d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-');
     return {online_total:1,online:[{name:mem?.username,tag:VID.slice(0,4),device,section:site.place(),since:opened}],visitors:1,visits:1,actions:seenHere.filter(e=>!/visit|section/.test(e.kind)).length,accounts:0,
       series:Array.from({length:24},(_,i)=>({t:`${day}T${String(i).padStart(2,'0')}:00`,n:i===h?1:0})),top:count(seenHere.filter(e=>/clip|song|merch|order|link/.test(e.kind))).slice(0,8),sources:[{name:source,n:1}],feed:[...seenHere].reverse().slice(0,60),members_total:0,members:[]}},
+  async admins(){return team},
+  async addAdmin(email){if(team.some(a=>a.email===email))throw Error('This person is already an admin.');team=[...team,{id:crypto.randomUUID(),email,username:email.split('@')[0],owner:false}]},
+  async dropAdmin(id){team=team.filter(a=>a.id!==id)},
   async refresh(){site.render()}
 };
 const api=live?real:demo;
@@ -159,7 +165,10 @@ const loadStats=async()=>{const n=++asked;try{const s=await api.stats(range);if(
   catch(e){if(n===asked&&$('stats')&&!$('stats').querySelector('.figs'))$('stats').innerHTML=`<p class="bad">${/admin_stats|schema cache/.test(e.message||'')?'The statistics are not installed yet. Run setup.sql again in Supabase.':esc(e.message||'The statistics could not load.')}</p>`}};
 setInterval(()=>{if(dlg.open&&!document.hidden&&user?.admin&&$('stats')&&!body.querySelector('.bars :focus'))loadStats()},15000);
 body.addEventListener('toggle',e=>{if(e.target.closest('#stats'))tableOpen=e.target.open},true);
+const loadAdmins=async()=>{try{const l=await api.admins();if(!$('admins'))return;$('admins').innerHTML=l.map(a=>`<li><span><b>${esc(a.username||'viewer')}</b><br>${esc(a.email)}</span>${a.owner?'<span>Owner</span>':`<button class="link" data-do="dropAdmin" data-id="${esc(a.id)}" aria-label="Remove ${esc(a.email)}">Remove</button>`}</li>`).join('')}
+  catch(e){if($('admins'))$('admins').innerHTML=`<li class="bad">${esc(e.message||'The admins could not load.')}</li>`}};
 const panels={
+  admins:()=>`<form id="admin"><h3>Add an admin</h3><p>An admin can add, change and delete merch, clips, songs and links, and see the stats. Only you can add or remove admins.</p>${field('a-mail','Email of their account on this site','type="email" autocomplete="off" required maxlength="254"')}<button class="btn">Add admin</button>${msg}</form><div class="list"><h3>Admins now</h3><ul class="rows" id="admins"><li>Loading the admins.</li></ul></div>`,
   stats:()=>'<div id="stats"><p>Loading the statistics.</p></div>',
   songs:()=>`${songForm(songEd||{})}<div class="list"><h3>Songs in order</h3>${songsNow().map((s,i)=>`<div class="line clipline">${s.cover_path?`<img src="${esc(site.media(s.cover_path,'songs'))}" alt="">`:'<span class="noimg">No cover</span>'}<div><b>${esc(s.title)}</b><br>${esc(s.artist)}</div><div class="acts">${i?`<button class="link" data-do="upSong" data-id="${esc(s.id)}">Move up</button>`:''}<button class="link" data-do="editSong" data-id="${esc(s.id)}">Edit</button><button class="link" data-do="dropSong" data-id="${esc(s.id)}">Delete</button></div></div>`).join('')||'<p>No songs yet. Until you add one, visitors see that songs are on the way.</p>'}</div>`,
   clips:()=>`${clipForm(clipEd||{})}<div class="list"><h3>Clips in order</h3>${sorted().map((c,i)=>`<div class="line clipline">${c.poster_path?`<img src="${esc(site.media(c.poster_path))}" alt="">`:'<span class="noimg">No picture</span>'}<b>${esc(c.title)}</b><div class="acts">${i?`<button class="link" data-do="upClip" data-id="${esc(c.id)}">Move up</button>`:''}<button class="link" data-do="editClip" data-id="${esc(c.id)}">Edit</button><button class="link" data-do="dropClip" data-id="${esc(c.id)}">Delete</button></div></div>`).join('')||'<p>No clips. The section is hidden until you add one.</p>'}</div>`,
@@ -171,8 +180,8 @@ const draw=()=>{
   $('accBtn').setAttribute('aria-label',user?'Account: '+user.username:'Sign in or create an account');$('accBtn').classList.toggle('in',!!user);
   if(!user){body.innerHTML=demoNote+guest[view]();return}
   if(recovering){body.innerHTML=`<h2>Choose a new password</h2><form id="newPass">${pw('n-pass','New password, 8 characters or more','new-password')}<button class="btn">Save password</button>${msg}</form>`;return}
-  const t=user.admin?{stats:'Stats',products:'Merch',clips:'Clips',songs:'Songs',links:'Links',profile:'Profile'}:{profile:'Profile'};if(!t[tab])tab='profile';
-  body.innerHTML=`${live?'':'<div class="note"><b>Demo mode.</b> Changes disappear when you reload.</div>'}<h2>${user.admin?'Admin panel':'Hi '+esc(user.username)}</h2><p class="who">${esc(user.email)} <button class="link" data-do="out">Sign out</button></p>${user.admin?`<div class="tabs">${Object.entries(t).map(([k,v])=>`<button class="tab" data-tab="${k}" aria-pressed="${k===tab}">${v}</button>`).join('')}</div>`:''}<div class="panel">${panels[tab]()}</div>`;if(tab==='stats')loadStats();
+  const t=user.admin?{stats:'Stats',products:'Merch',clips:'Clips',songs:'Songs',links:'Links',...(user.owner?{admins:'Admins'}:{}),profile:'Profile'}:{profile:'Profile'};if(!t[tab])tab='profile';
+  body.innerHTML=`${live?'':'<div class="note"><b>Demo mode.</b> Changes disappear when you reload.</div>'}<h2>${user.admin?'Admin panel':'Hi '+esc(user.username)}</h2><p class="who">${esc(user.email)} <button class="link" data-do="out">Sign out</button></p>${user.admin?`<div class="tabs">${Object.entries(t).map(([k,v])=>`<button class="tab" data-tab="${k}" aria-pressed="${k===tab}">${v}</button>`).join('')}</div>`:''}<div class="panel">${panels[tab]()}</div>`;if(tab==='stats')loadStats();if(tab==='admins')loadAdmins();
 };
 const say=(t,bad)=>{let m=$('msg');if(m){m.textContent=t;m.className=bad?'bad':'good'}};
 const open=()=>{if(!dlg.open)dlg.showModal()};
@@ -203,6 +212,7 @@ const submit={
     const row={title:v('s-title'),artist:v('s-artist')};if(!old)row.position=Math.max(0,...site.data.songs.map(s=>s.position))+1;
     if(f){say('Reading the song.');row.duration=await songLength(f)}if(f||pic)say('Uploading. Keep this page open.');
     await api.saveSong(old?.id,row,f,pic,old);songEd=null;await api.refresh();draw();say(old?'Changes saved.':'Song added. It is on the site now.')},
+  async admin(){const m=v('a-mail');await api.addAdmin(m);$('a-mail').value='';await loadAdmins();say(m+' is an admin now. They see the panel after they reload the site.')},
   async 'links-form'(){
     const rows=site.data.links.map(l=>({key:l.key,url:https(v('l-'+l.key)),handle:v('h-'+l.key)}));if(rows.some(r=>!r.handle))throw Error('Fill in the text shown for every link.');
     for(const r of rows){const o=site.data.links.find(l=>l.key===r.key);if(o.url!==r.url||o.handle!==r.handle)await api.saveLink(r.key,r.url,r.handle)}
@@ -214,7 +224,7 @@ body.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;const {view:w,tab:t,do:d,id,range:days}=b.dataset;
   if(days){range=+days;$('stats').querySelectorAll('[data-range]').forEach(x=>x.setAttribute('aria-pressed',x===b));loadStats();return}
   if(w){view=w;draw()}else if(t){tab=t;editing=clipEd=songEd=null;draw()}
-  else if(d==='demoAdmin'){mem={email:'admin@example.com',username:'Demo admin',admin:true};enter()}
+  else if(d==='demoAdmin'){mem={email:'admin@example.com',username:'Demo admin',admin:true,owner:true};enter()}
   else if(d==='skip')dlg.close();
   else if(d==='cancel'){editing=clipEd=songEd=null;draw()}
   else if(d==='editClip'){clipEd=site.data.clips.find(c=>c.id===id);draw();$('c-title').focus()}
@@ -231,6 +241,9 @@ body.addEventListener('click',async e=>{
   else if(d==='drop'){ // second press confirms
     if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Delete for good?';return}
     b.disabled=true;try{await api.drop(site.data.products.find(p=>p.id===id));if(editing?.id===id)editing=null;await api.refresh();draw();say('Deleted.')}catch(x){b.disabled=false;say(x.message,true)}}
+  else if(d==='dropAdmin'){
+    if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Remove this admin?';return}
+    b.disabled=true;try{await api.dropAdmin(id);await loadAdmins();say('Admin removed.')}catch(x){b.disabled=false;say(x.message,true)}}
   else if(d==='out'){try{await api.signOut();user=null;view='in';draw()}catch(x){say(x.message,true)}}
 });
 $('accX').onclick=()=>dlg.close();
