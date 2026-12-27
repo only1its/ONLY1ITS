@@ -498,8 +498,18 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
     <button id="chat-close" type="button" style="background:none;border:0;color:#b3adb4;font-size:16px;cursor:none">✕</button>
   </div>
   
-  <!-- 7et l-lien dyal BotRix f blasst LINK_DYAL_BOTRIX_HNA -->
-  <iframe id="botrix-frame" src="https://botrix.live/widgets/chat/?bid=EJQI1vlY2JjoPzQ6ESnPFQ&theme=default&messageSound=0&messageDirection=up&platformIcon=false&bots=false&emojis=true&hideCommands=false&hideMessages=true&hideMessagesSeconds=15&widgetSize=21&streamTogether=true&cheer=true&pointsReward=false&animation=popIn&showTimestamp=false&shadowThickness=1&twitch=true&youtube=true&kick=true&trovo=false" style="flex:1;width:100%;border:0;background:transparent"></iframe>
+ <!-- BotRix Multi-Chat Widget (Kick + Twitch) -->
+<button id="chat-toggle" type="button" style="position:fixed;bottom:20px;left:20px;z-index:2;display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;background:#130b0e;border:1px solid #ff2b3a;color:#ffd9dc;font:700 13px system-ui,sans-serif;box-shadow:0 6px 20px #000;cursor:none">
+  <span>💬</span><span>LIVE CHAT</span>
+</button>
+
+<div id="chat-drawer" style="position:fixed;bottom:74px;left:20px;z-index:2;width:min(330px,88vw);height:420px;background:#0c0709ee;backdrop-filter:blur(10px);border:1px solid #ff2b3a66;border-radius:18px;box-shadow:0 15px 40px #000;display:none;flex-direction:column;overflow:hidden;cursor:none">
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:#130b0e;border-bottom:1px solid #ff2b3a33">
+    <span style="font:900 12px Cinzel,system-ui,sans-serif;color:#ff2b3a;letter-spacing:.1em">KICK &amp; TWITCH CHAT</span>
+    <button id="chat-close" type="button" style="background:none;border:0;color:#b3adb4;font-size:16px;cursor:none">✕</button>
+  </div>
+  
+  <iframe id="botrix-frame" src="https://botrix.live" style="flex:1;width:100%;border:0;background:transparent"></iframe>
   
   <div style="display:flex;gap:8px;padding:8px 10px;background:#130b0e;border-top:1px solid #ff2b3a33">
     <a href="https://kick.com" target="_blank" rel="noopener" style="flex:1;text-align:center;padding:6px;border-radius:8px;background:#53fc1822;border:1px solid #53fc1855;color:#53fc18;font:700 11px system-ui,sans-serif;text-decoration:none;cursor:none">Reply on Kick ↗</a>
