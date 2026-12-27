@@ -424,11 +424,11 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
 
 // 2. KICK LIVE GAME
 (() => {
-  const user = 'only1ITS'; // <-- Hna smiya dyal l-compte dyalek f Kick
+  const user = 'only1its';
   const titleEl = document.getElementById('kick-game-title');
   const badgeEl = document.getElementById('kick-status-badge');
   const boxEl = document.getElementById('kick-game-box');
-  const apiUrl = 'https://kick.com' + user;
+  const apiUrl = ['https:/', 'kick.com', 'api', 'v2', 'channels', user].join('/');
 
   async function fetchKickGame() {
     let data = null;
@@ -437,10 +437,10 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
       if (res.ok) data = await res.json();
     } catch (e) {}
 
-    // Ila blokah Cloudflare, kay-douz men proxy
     if (!data) {
       try {
-        const res2 = await fetch('https://corsproxy.io?' + encodeURIComponent(apiUrl));
+        const proxy = ['https:/', 'corsproxy.io', '?url='].join('/') + encodeURIComponent(apiUrl);
+        const res2 = await fetch(proxy);
         if (res2.ok) data = await res2.json();
       } catch (e) {}
     }
@@ -449,6 +449,7 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
       const cat = data.livestream.categories && data.livestream.categories[0];
       const gameName = (cat && cat.name) ? cat.name : 'Just Chatting';
       const cover = (cat && cat.banner && cat.banner.url) ? cat.banner.url : '';
+      const streamLink = ['https:/', 'kick.com', user].join('/');
 
       titleEl.textContent = 'PLAYING NOW';
       badgeEl.textContent = '● LIVE';
@@ -457,7 +458,7 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
       badgeEl.style.border = '1px solid #53fc1866';
 
       boxEl.innerHTML = `
-        <a href="https://kick.com{user}" target="_blank" rel="noopener" style="display:flex;flex-direction:column;gap:8px;text-decoration:none;color:#fff;padding:6px;border-radius:12px;background:#ff2b3a1a;border:1px solid #ff2b3a55;cursor:none">
+        <a href="${streamLink}" target="_blank" rel="noopener" style="display:flex;flex-direction:column;gap:8px;text-decoration:none;color:#fff;padding:6px;border-radius:12px;background:#ff2b3a1a;border:1px solid #ff2b3a55;cursor:none">
           ${cover ? `<img src="${cover}" alt="${gameName}" style="width:100%;height:110px;object-fit:cover;border-radius:8px">` : ''}
           <div style="font-weight:700;font-size:14px;color:#ffd9dc;text-align:center">🎮 ${gameName}</div>
           <div style="font-size:11px;color:#53fc18;text-align:center">Watch on Kick →</div>
@@ -467,6 +468,7 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
   fetchKickGame();
   setInterval(fetchKickGame, 60000);
 })();
+
   
   // 3. MENU EFFECT
   const menuBtn = Array.from(document.querySelectorAll('nav button, nav a, header button'))
