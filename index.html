@@ -375,5 +375,147 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
   }, { passive: false });
 })();
 </script>
+<!-- Side Panels (Songs Left + Games Right) + DJ Knob -->
+<style>
+.side-panel{position:fixed;top:50%;transform:translateY(-50%);width:190px;z-index:2;background:#130b0ed9;backdrop-filter:blur(8px);border:1px solid #ff2b3a44;border-radius:18px;padding:16px 14px;box-shadow:0 10px 30px #0009;cursor:none}
+.side-left{left:18px}
+.side-right{right:18px}
+.side-title{font:900 12px Cinzel,system-ui,sans-serif;color:#ff2b3a;letter-spacing:.12em;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between}
+.song-item,.game-item{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:10px;font-size:13px;color:#b3adb4;transition:.2s;margin-bottom:4px;cursor:none}
+.song-item:hover,.game-item:hover{background:#ff2b3a22;color:#fff}
+.song-item.active{background:#ff2b3a33;color:#ffd9dc;font-weight:700;border-left:2px solid #ff2b3a}
+.eq{display:inline-flex;gap:2px;height:10px;align-items:flex-end}
+.eq i{width:2px;background:#ff2b3a;animation:eq .6s infinite alternate}
+.eq i:nth-child(2){animation-delay:.2s}.eq i:nth-child(3){animation-delay:.4s}
+@keyframes eq{from{height:3px}to{height:10px}}
+@media(max-width:1280px){.side-panel{display:none}}
+</style>
+
+<!-- Left Panel: Songs -->
+<aside class="side-panel side-left" aria-label="Playlist">
+  <div class="side-title"><span>ON ROTATION</span><span class="eq"><i></i><i></i><i></i></span></div>
+  <div id="song-list"></div>
+</aside>
+
+<!-- Right Panel: Games -->
+<aside class="side-panel side-right" aria-label="Games I Play">
+  <div class="side-title"><span>GAMES</span><span>🎮</span></div>
+  <div class="game-item"><span>🎯</span><span>VALORANT</span></div>
+  <div class="game-item"><span>🌴</span><span>GTA VI / RP</span></div>
+  <div class="game-item"><span>🤠</span><span>RDR 2 RP</span></div>
+  <div class="game-item"><span>🚀</span><span>ARC Raiders</span></div>
+</aside>
+
+<!-- DJ Rotary Knob -->
+<audio id="bg-music" preload="auto"></audio>
+<div id="dj-box" title="Dewer bach t-beddel sout" style="position:fixed;bottom:20px;right:20px;z-index:2;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:none;user-select:none">
+  <div id="dj-ring" style="width:58px;height:58px;border-radius:50%;padding:4px;background:conic-gradient(from 225deg, #ff2b3a 0deg, #ff2b3a 67.5deg, #2a1216 67.5deg);box-shadow:0 6px 20px #000,0 0 12px #ff2b3a44;display:grid;place-items:center">
+    <div id="dj-knob" style="width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 30% 30%, #241318, #08070a);border:1px solid #ff2b3a66;position:relative;transform:rotate(-67.5deg)">
+      <span style="position:absolute;top:5px;left:50%;transform:translateX(-50%);width:4px;height:10px;border-radius:99px;background:#ffd9dc;box-shadow:0 0 6px #ff2b3a"></span>
+    </div>
+  </div>
+  <span id="dj-pct" style="font:700 11px monospace;color:#ffd9dc;background:#130b0e;border:1px solid #ff2b3a44;padding:1px 7px;border-radius:99px">25%</span>
+</div>
+
+<script>
+(() => {
+  // Beddel smyat dyal l-aghaani hna (name: li kat-ban f l-page, file: smiya f GitHub)
+  const playlist = [
+    { name: 'Track 01', file: 'song1.mp3' },
+    { name: 'Track 02', file: 'song2.mp3' },
+    { name: 'Track 03', file: 'song3.mp3' },
+    { name: 'Track 04', file: 'song4.mp3' },
+    { name: 'Track 05', file: 'song5.mp3' }
+  ];
+
+  const audio = document.getElementById('bg-music');
+  const listEl = document.getElementById('song-list');
+  const box = document.getElementById('dj-box');
+  const ring = document.getElementById('dj-ring');
+  const knob = document.getElementById('dj-knob');
+  const pct = document.getElementById('dj-pct');
+
+  let volume = 0.25, dragging = false, startY = 0, startVol = 0.25;
+  let currentIndex = -1, started = false;
+  audio.volume = volume;
+
+  // Rsem lista dyal l-aghaani f l-panel
+  playlist.forEach((song, idx) => {
+    const div = document.createElement('div');
+    div.className = 'song-item';
+    div.innerHTML = `<span>🎵</span><span>${song.name}</span>`;
+    div.addEventListener('click', (e) => {
+      e.stopPropagation();
+      started = true;
+      playSong(idx);
+    });
+    listEl.appendChild(div);
+  });
+
+  function updateActiveUI(idx) {
+    document.querySelectorAll('.song-item').forEach((el, i) => {
+      el.classList.toggle('active', i === idx);
+    });
+  }
+
+  function playSong(idx) {
+    currentIndex = idx;
+    audio.src = playlist[idx].file;
+    updateActiveUI(idx);
+    return audio.play();
+  }
+
+  function playRandomSong() {
+    let nextIndex;
+    do {
+      nextIndex = Math.floor(Math.random() * playlist.length);
+    } while (playlist.length > 1 && nextIndex === currentIndex);
+    return playSong(nextIndex);
+  }
+
+  audio.addEventListener('ended', playRandomSong);
+
+  function tryStart() {
+    if (started) return;
+    playRandomSong().then(() => {
+      started = true;
+      ['click', 'touchstart', 'keydown', 'scroll'].forEach(ev =>
+        document.removeEventListener(ev, tryStart)
+      );
+    }).catch(() => {});
+  }
+
+  tryStart();
+  ['click', 'touchstart', 'keydown', 'scroll'].forEach(ev =>
+    document.addEventListener(ev, tryStart, { passive: true })
+  );
+
+  function setVolume(v) {
+    volume = Math.max(0, Math.min(1, v));
+    audio.volume = volume;
+    const deg = volume * 270;
+    knob.style.transform = `rotate(${-135 + deg}deg)`;
+    ring.style.background = `conic-gradient(from 225deg, #ff2b3a 0deg, #ff2b3a ${deg}deg, #2a1216 ${deg}deg)`;
+    const p = Math.round(volume * 100);
+    pct.textContent = p === 0 ? 'MUTE' : p + '%';
+    if (volume > 0 && audio.paused) tryStart();
+  }
+
+  box.addEventListener('pointerdown', (e) => {
+    dragging = true; startY = e.clientY; startVol = volume;
+    box.setPointerCapture(e.pointerId);
+    if (audio.paused) tryStart();
+  });
+  box.addEventListener('pointermove', (e) => {
+    if (dragging) setVolume(startVol + (startY - e.clientY) / 120);
+  });
+  box.addEventListener('pointerup', () => dragging = false);
+  box.addEventListener('pointercancel', () => dragging = false);
+  box.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    setVolume(volume + (e.deltaY < 0 ? 0.05 : -0.05));
+  }, { passive: false });
+})();
+</script>
 </body>
 </html>
