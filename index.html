@@ -389,12 +389,12 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
     if (started) return;
     playRandomSong().then(() => {
       started = true;
-      ['click', 'touchstart', 'keydown', 'scroll'].forEach(ev => document.removeEventListener(ev, tryStart));
+      ['click', 'touchstart', 'keydown'].forEach(ev => document.removeEventListener(ev, tryStart));
     }).catch(() => {});
   }
 
   tryStart();
-  ['click', 'touchstart', 'keydown', 'scroll'].forEach(ev => document.addEventListener(ev, tryStart, { passive: true }));
+  ['click', 'touchstart', 'keydown'].forEach(ev => document.addEventListener(ev, tryStart, { passive: true }));
 
   function setVolume(v) {
     volume = Math.max(0, Math.min(1, v));
