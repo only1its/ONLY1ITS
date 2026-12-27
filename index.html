@@ -284,6 +284,11 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
   <!-- Background Music Player -->
 <audio id="bg-music" preload="auto"></audio>
 
+<div id="vol-box" style="position:fixed;bottom:18px;right:18px;z-index:2;display:flex;align-items:center;gap:8px;background:#130b0e;border:1px solid #ff2b3a66;padding:8px 14px;border-radius:999px;box-shadow:0 4px 15px #000;cursor:none">
+  <span id="vol-icon" style="font-size:16px;user-select:none">🔊</span>
+  <input id="vol-slider" type="range" min="0" max="1" step="0.05" value="0.25" aria-label="Music volume" style="width:75px;accent-color:#ff2b3a;cursor:none">
+</div>
+  
 <script>
 (() => {
   const songs = ['song1.mp3', 'song2.mp3', 'song3.mp3'];
