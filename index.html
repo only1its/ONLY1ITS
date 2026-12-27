@@ -458,10 +458,9 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
       badgeEl.style.border = '1px solid #53fc1866';
 
       boxEl.innerHTML = `
-        <a href="${streamLink}" target="_blank" rel="noopener" style="display:flex;flex-direction:column;gap:8px;text-decoration:none;color:#fff;padding:6px;border-radius:12px;background:#ff2b3a1a;border:1px solid #ff2b3a55;cursor:none">
+        <a href="${streamLink}" target="_blank" rel="noopener" style="display:flex;flex-direction:column;gap:8px;text-decoration:none;color:#fff;padding:10px 8px;border-radius:12px;background:#ff2b3a1a;border:1px solid #ff2b3a55;cursor:none">
           ${cover ? `<img src="${cover}" alt="${gameName}" style="width:100%;height:110px;object-fit:cover;border-radius:8px">` : ''}
           <div style="font-weight:700;font-size:14px;color:#ffd9dc;text-align:center">🎮 ${gameName}</div>
-          <div style="font-size:11px;color:#53fc18;text-align:center">Watch on Kick →</div>
         </a>`;
     }
   }
