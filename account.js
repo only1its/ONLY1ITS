@@ -1,0 +1,252 @@
+// Accounts and admin panel. Data comes from Supabase, or from memory in demo mode.
+{
+const {site,SITE_CONFIG:cfg}=window,live=!!(cfg.url&&cfg.key),$=i=>document.getElementById(i),dlg=$('acc'),body=$('accBody');
+const LIB='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js',SRI='sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ';
+const STATUS={soon:'Coming soon',available:'Available',sold_out:'Sold out'},NAMES={kick:'Kick',twitch:'Twitch',discord:'Discord',instagram:'Instagram',tiktok:'TikTok'};
+const SONG={'audio/mpeg':'mp3','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/ogg':'ogg','image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const ok=({data,error})=>{if(error)throw error;return data};
+let sb,user=null,view='in',tab='stats',range=1,editing=null,clipEd=null,songEd=null,recovering=false;
+
+// ----- Supabase
+const real={
+  async boot(){
+    if(!window.supabase)await new Promise((y,n)=>{const s=document.createElement('script');s.src=LIB;s.integrity=SRI;s.crossOrigin='anonymous';s.onload=y;s.onerror=()=>n(Error('Accounts could not load. Check your connection and try again.'));document.head.append(s)});
+    sb=supabase.createClient(cfg.url,cfg.key);
+    sb.auth.onAuthStateChange(e=>{if(e==='PASSWORD_RECOVERY'){recovering=true;setTimeout(()=>api.me().then(u=>{user=u;draw();open()}),0)}});
+  },
+  async me(){
+    const {data:{session}}=await sb.auth.getSession();if(!session)return null;const u=session.user;
+    const [p,a]=await Promise.all([sb.from('profiles').select('username').eq('id',u.id).maybeSingle(),sb.from('admins').select('user_id').eq('user_id',u.id).maybeSingle()]);
+    return {id:u.id,email:u.email,username:ok(p)?.username||'viewer',admin:!!ok(a)}},
+  async signUp(email,password,username){return !!ok(await sb.auth.signUp({email,password,options:{data:{username},emailRedirectTo:here()}})).session},
+  async signIn(email,password){ok(await sb.auth.signInWithPassword({email,password}))},
+  async signOut(){ok(await sb.auth.signOut({scope:'local'}))},
+  async reset(email){ok(await sb.auth.resetPasswordForEmail(email,{redirectTo:here()}))},
+  async password(password){ok(await sb.auth.updateUser({password}))},
+  async rename(username){if(!ok(await sb.from('profiles').update({username}).eq('id',user.id).select()).length)throw Error('Name not saved.')},
+  async saveLink(key,url,handle){if(!ok(await sb.from('links').update({url,handle}).eq('key',key).select()).length)throw Error('Only an admin can change links.')},
+  async saveProduct(id,row,file,old){
+    let path;const box=sb.storage.from('products');
+    if(file){path=crypto.randomUUID()+'.'+{'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[file.type];ok(await box.upload(path,file,{contentType:file.type}));row={...row,image_path:path}}
+    try{const q=id?sb.from('products').update(row).eq('id',id):sb.from('products').insert(row);if(!ok(await q.select()).length)throw Error('Only an admin can change merch.')}catch(e){if(path)await box.remove([path]);throw e}
+    if(path&&old)await box.remove([old])},
+  async drop(p){if(!ok(await sb.from('products').delete().eq('id',p.id).select()).length)throw Error('Only an admin can delete merch.');if(p.image_path)await sb.storage.from('products').remove([p.image_path])},
+  async saveClip(id,row,file,poster,old){
+    const box=sb.storage.from('clips'),up=[];
+    try{
+      if(file){const n=crypto.randomUUID(),video=n+(file.type==='video/webm'?'.webm':'.mp4');
+        ok(await box.upload(video,file,{contentType:file.type}));up.push(video);ok(await box.upload(n+'.jpg',poster,{contentType:'image/jpeg'}));up.push(n+'.jpg');row={...row,video_path:video,poster_path:n+'.jpg'}}
+      const q=id?sb.from('clips').update(row).eq('id',id):sb.from('clips').insert(row);if(!ok(await q.select()).length)throw Error('Only an admin can change clips.')
+    }catch(e){if(up.length)await box.remove(up);throw e}
+    if(file&&old)await clean(old)},
+  async dropClip(c){if(!ok(await sb.from('clips').delete().eq('id',c.id).select()).length)throw Error('Only an admin can delete clips.');await clean(c)},
+  async orderClips(list){for(const [i,c] of list.entries())if(c.position!==i+1&&!ok(await sb.from('clips').update({position:i+1}).eq('id',c.id).select()).length)throw Error('Only an admin can move clips.')},
+  async saveSong(id,row,file,cover,old){
+    const box=sb.storage.from('songs'),up=[];
+    try{
+      for(const [k,f] of [['audio_path',file],['cover_path',cover]])if(f){const n=crypto.randomUUID()+'.'+SONG[f.type];ok(await box.upload(n,f,{contentType:f.type==='audio/x-m4a'?'audio/mp4':f.type}));up.push(n);row={...row,[k]:n}}
+      const q=id?sb.from('songs').update(row).eq('id',id):sb.from('songs').insert(row);if(!ok(await q.select()).length)throw Error('Only an admin can change songs.')
+    }catch(e){if(up.length)await box.remove(up);throw e}
+    await wipe([file&&old?.audio_path,cover&&old?.cover_path])},
+  async dropSong(s){if(!ok(await sb.from('songs').delete().eq('id',s.id).select()).length)throw Error('Only an admin can delete songs.');await wipe([s.audio_path,s.cover_path])},
+  async orderSongs(list){for(const [i,s] of list.entries())if(s.position!==i+1&&!ok(await sb.from('songs').update({position:i+1}).eq('id',s.id).select()).length)throw Error('Only an admin can move songs.')},
+  async stats(days){return ok(await sb.rpc('admin_stats',{days}))},
+  refresh:()=>site.refresh()
+};
+// Files next to the site (videos/...) stay, only uploads are removed
+const clean=async c=>{const f=[c.video_path,c.poster_path].filter(p=>p&&!p.startsWith('videos/'));if(f.length)await sb.storage.from('clips').remove(f)};
+const wipe=async l=>{const f=l.filter(p=>p&&!p.startsWith('songs/'));if(f.length)await sb.storage.from('songs').remove(f)};
+const here=()=>location.origin+location.pathname;
+
+// ----- Demo: lives in memory until the page reloads
+let mem=null;const seenHere=[],opened=new Date().toISOString();
+const demo={
+  async boot(){},async me(){return mem&&{...mem}},
+  async signUp(email,_,username){mem={email,username,admin:false};return true},
+  async signIn(email){mem={email,username:email.split('@')[0].slice(0,24),admin:false}},
+  async signOut(){mem=null},async reset(){},async password(){},async rename(n){mem.username=n},
+  async saveLink(k,url,handle){site.data.links=site.data.links.map(l=>l.key===k?{key:k,url,handle}:l)},
+  async saveProduct(id,row,file){const p=site.data.products;if(file)row={...row,image_path:URL.createObjectURL(file)};id?Object.assign(p.find(x=>x.id===id),row):p.unshift({id:crypto.randomUUID(),...row})},
+  async drop(p){site.data.products=site.data.products.filter(x=>x.id!==p.id)},
+  async saveClip(id,row,file,poster){const c=site.data.clips;if(file)row={...row,video_path:URL.createObjectURL(file),poster_path:URL.createObjectURL(poster)};site.data.clips=id?c.map(x=>x.id===id?{...x,...row}:x):[...c,{id:crypto.randomUUID(),...row}]},
+  async dropClip(c){site.data.clips=site.data.clips.filter(x=>x.id!==c.id)},
+  async orderClips(list){site.data.clips=list.map((c,i)=>({...c,position:i+1}))},
+  async saveSong(id,row,file,cover){const l=site.data.songs;if(file)row={...row,audio_path:URL.createObjectURL(file)};if(cover)row={...row,cover_path:URL.createObjectURL(cover)};site.data.songs=id?l.map(x=>x.id===id?{...x,...row}:x):[...l,{id:crypto.randomUUID(),...row}]},
+  async dropSong(s){site.data.songs=site.data.songs.filter(x=>x.id!==s.id)},
+  async orderSongs(list){site.data.songs=list.map((s,i)=>({...s,position:i+1}))},
+  async stats(){ // this browser only, from what was really done since the page opened
+    const count=l=>Object.values(l.reduce((o,e)=>{const k=e.kind+e.detail;(o[k]??={...e,n:0}).n++;return o},{})).sort((a,b)=>b.n-a.n),h=new Date().getHours(),d=new Date(),day=[d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-');
+    return {online_total:1,online:[{name:mem?.username,tag:VID.slice(0,4),device,section:site.place(),since:opened}],visitors:1,visits:1,actions:seenHere.filter(e=>!/visit|section/.test(e.kind)).length,accounts:0,
+      series:Array.from({length:24},(_,i)=>({t:`${day}T${String(i).padStart(2,'0')}:00`,n:i===h?1:0})),top:count(seenHere.filter(e=>/clip|song|merch|order|link/.test(e.kind))).slice(0,8),sources:[{name:source,n:1}],feed:[...seenHere].reverse().slice(0,60),members_total:0,members:[]}},
+  async refresh(){site.render()}
+};
+const api=live?real:demo;
+
+// ----- Statistics: a random number stands for this browser. No name, email or IP is sent along
+let VID;try{VID=localStorage.getItem('o1-id')}catch{}
+if(!/^[0-9a-f-]{36}$/.test(VID||'')){VID=crypto.randomUUID();try{localStorage.setItem('o1-id',VID)}catch{}}
+const device=/iPad|Tablet/i.test(navigator.userAgent)?'Tablet':/Mobi|Android/i.test(navigator.userAgent)?'Phone':'Computer';
+let source='Direct';try{const from=new URL(document.referrer).hostname.replace(/^www\./,'');if(from!==location.hostname.replace(/^www\./,''))source=from}catch{}
+const last={};
+const record=async(k,d='')=>{
+  if(k!=='ping'){const key=k+d,t=Date.now();if(t-(last[key]||0)<5000)return;last[key]=t} // double taps count once
+  if(!live){if(k!=='ping')seenHere.push({at:new Date().toISOString(),name:mem?.username,tag:VID.slice(0,4),kind:k,detail:k==='visit'?source:d});return}
+  try{const s=sb&&(await sb.auth.getSession()).data.session;
+    await fetch(cfg.url+'/rest/v1/rpc/track',{method:'POST',keepalive:true,headers:{apikey:cfg.key,'content-type':'application/json',...(s?{authorization:'Bearer '+s.access_token}:{})},body:JSON.stringify({v:VID,k,d,dev:device,src:source,sec:site.place()})})}catch{}};
+const ping=()=>{if(live&&!document.hidden)record('ping')};
+
+// ----- Views
+const field=(id,label,attrs='',v='')=>`<label for="${id}">${label}<input id="${id}" value="${esc(v)}" ${attrs}></label>`;
+const pw=(id,label,auto)=>field(id,label,`type="password" autocomplete="${auto}" required minlength="8"`);
+const mail=v=>field('f-email','Email','type="email" autocomplete="email" required',v);
+const msg='<p id="msg" role="status"></p>';
+const demoNote=live?'':'<div class="note"><b>Demo mode.</b> Nothing is saved, so use made-up details. <button type="button" class="link" data-do="demoAdmin">Open the admin panel</button></div>';
+const doors=()=>`<div class="tabs">${[['in','Sign in'],['up','Create account']].map(([k,l])=>`<button type="button" class="tab" data-view="${k}" aria-pressed="${k===view}">${l}</button>`).join('')}</div>`,skip='<p><button type="button" class="link" data-do="skip">Continue without an account</button></p>';
+const guest={
+  in:()=>`<h2>Welcome to ONLY1ITS</h2>${doors()}<form id="signIn">${mail()}${pw('f-pass','Password','current-password')}<button class="btn">Sign in</button>${msg}</form><p><button class="link" data-view="lost">Forgot password</button></p>${skip}`,
+  up:()=>`<h2>Welcome to ONLY1ITS</h2>${doors()}<form id="signUp">${field('f-user','Username','autocomplete="nickname" required minlength="2" maxlength="24"')}${mail()}${pw('f-pass','Password, 8 characters or more','new-password')}<button class="btn">Create account</button>${msg}</form>${skip}`,
+  lost:()=>`<h2>Reset your password</h2><form id="lost">${mail()}<button class="btn">Send reset link</button>${msg}</form><p><button class="link" data-view="in">Back to sign in</button></p>`
+};
+const productForm=p=>`<form id="product"><h3>${p.id?'Edit '+esc(p.name):'Add a piece'}</h3>
+  ${field('p-name','Name','required maxlength="60" placeholder="Black hoodie"',p.name)}
+  <label for="p-desc">Description<textarea id="p-desc" rows="2" maxlength="300">${esc(p.description)}</textarea></label>
+  <div class="two">${field('p-price','Price in MAD','type="number" min="0" max="99999" step="0.01" inputmode="decimal"',p.price)}${field('p-sizes','Sizes','maxlength="60" placeholder="S, M, L, XL"',p.sizes)}</div>
+  <label for="p-status">Status<select id="p-status">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${k===p.status?'selected':''}>${v}</option>`).join('')}</select></label>
+  ${field('p-buy','Order link, optional','type="url" maxlength="300" placeholder="https://"',p.buy_url)}
+  <label for="p-img">Photo, JPG, PNG or WebP up to 5 MB<input id="p-img" type="file" accept="image/jpeg,image/png,image/webp"></label>
+  <div class="acts"><button class="btn">${p.id?'Save changes':'Add to the site'}</button>${p.id?'<button type="button" class="link" data-do="cancel">Cancel</button>':''}</div>${msg}</form>`;
+const sorted=()=>[...site.data.clips].sort((a,b)=>a.position-b.position);
+const clipForm=c=>`<form id="clip"><h3>${c.id?'Edit '+esc(c.title):'Add a clip'}</h3>
+  ${field('c-title','Title','required maxlength="40" placeholder="Best clutch"',c.title)}
+  ${field('c-url','Link to the original, optional','type="url" maxlength="300" placeholder="https://www.tiktok.com/..."',c.url)}
+  <label for="c-file">${c.id?'Replace the video, optional':'Video'}, MP4 or WebM up to 50 MB<input id="c-file" type="file" accept="video/mp4,video/webm" ${c.id?'':'required'}></label>
+  <div class="acts"><button class="btn">${c.id?'Save changes':'Add clip'}</button>${c.id?'<button type="button" class="link" data-do="cancel">Cancel</button>':''}</div>${msg}</form>`;
+// Opens the video in the browser: proves it plays, and gives the preview picture
+const poster=f=>new Promise((y,n)=>{
+  const x=document.createElement('video'),u=URL.createObjectURL(f),bad=()=>{clearTimeout(t);URL.revokeObjectURL(u);n(Error('This video does not play in the browser. Export it as MP4 (H.264) and try again.'))},t=setTimeout(bad,20000);
+  x.muted=true;x.playsInline=true;x.preload='auto';x.onerror=bad;x.onloadeddata=()=>{x.onloadeddata=null;x.currentTime=Math.min(1,(x.duration||0)/2)};
+  x.onseeked=()=>{if(!x.videoWidth)return bad();const c=document.createElement('canvas');c.width=480;c.height=Math.round(480*x.videoHeight/x.videoWidth);c.getContext('2d').drawImage(x,0,0,c.width,c.height);c.toBlob(b=>{if(!b)return bad();clearTimeout(t);URL.revokeObjectURL(u);y(b)},'image/jpeg',.82)};x.src=u});
+const songsNow=()=>[...site.data.songs].sort((a,b)=>a.position-b.position);
+const songForm=s=>`<form id="song"><h3>${s.id?'Edit '+esc(s.title):'Add a song'}</h3>
+  <div class="two">${field('s-title','Title','required maxlength="60"',s.title)}${field('s-artist','Artist, optional','maxlength="60"',s.artist)}</div>
+  <label for="s-file">${s.id?'Replace the song, optional':'Song'}, MP3, M4A or OGG up to 30 MB<input id="s-file" type="file" accept=".mp3,.m4a,.ogg,audio/mpeg,audio/mp4,audio/ogg" ${s.id?'':'required'}></label>
+  <label for="s-cover">Cover, optional, JPG, PNG or WebP up to 5 MB<input id="s-cover" type="file" accept="image/jpeg,image/png,image/webp"></label>
+  <div class="acts"><button class="btn">${s.id?'Save changes':'Add song'}</button>${s.id?'<button type="button" class="link" data-do="cancel">Cancel</button>':''}</div>${msg}</form>`;
+// Opens the song in the browser: proves it plays, and gives its length
+const songLength=f=>new Promise((y,n)=>{const a=new Audio(),u=URL.createObjectURL(f),end=g=>{clearTimeout(t);a.onerror=a.onloadedmetadata=null;URL.revokeObjectURL(u);g()},bad=()=>end(()=>n(Error('This song does not play in the browser. Export it as MP3 and try again.'))),t=setTimeout(bad,20000);
+  a.preload='metadata';a.onerror=bad;a.onloadedmetadata=()=>end(()=>y(isFinite(a.duration)?Math.round(a.duration):0));a.src=u});
+const PLACE={top:'the top of the page',clips:'Clips',songs:'Songs',play:'the games',merch:'Merch',links:'Links'};
+const DID={visit:d=>'came in'+(d&&d!=='Direct'?' from '+d:''),section:d=>'looked at '+d,clip:d=>'played the clip '+d,song:d=>'played the song '+d,game:d=>'finished '+d,merch:d=>'tried '+d,order:d=>'opened the order link for '+d,link:d=>'opened '+d,chat:()=>'opened the chat',logo:()=>'tapped the logo',login:()=>'signed in',joined:()=>'created an account'};
+const TYPE={clip:'Clip',song:'Song',merch:'Merch',order:'Order link',link:'Link'};
+const who=x=>`<b>${x.name?esc(x.name):'Visitor '+esc(x.tag).toUpperCase()}</b>`,num=n=>(+n).toLocaleString('en-US');
+const clock=t=>{const d=new Date(t),now=new Date(),hm=d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});return d.toDateString()===now.toDateString()?hm:d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' '+hm};
+const since=t=>{const m=Math.max(0,Math.floor((Date.now()-new Date(t))/6e4));return m<1?'just now':m<60?m+' min':Math.floor(m/60)+' h '+m%60+' min'};
+const slot=(t,long)=>range===1?t.slice(11,16):new Date(t).toLocaleDateString('en-GB',long?{weekday:'short',day:'numeric',month:'short'}:{day:'numeric',month:'short'});
+const rows=(l,f,none)=>l.length?`<ul class="rows">${l.map(f).join('')}</ul>`:`<p class="who">${none}</p>`;
+const statsView=s=>{const S=s.series||[],top=Math.max(1,...S.map(x=>x.n)),people=n=>num(n)+(n===1?' visitor':' visitors');return `
+  <section><div class="nowon"><strong>${num(s.online_total)}</strong><span>online now</span></div>${rows(s.online,x=>`<li><span>${who(x)}, ${esc(x.device.toLowerCase())}, on ${esc(PLACE[x.section]||'the site')}</span><span>${since(x.since)}</span></li>`,'Nobody is on the site right now.')}</section>
+  <section><div class="tabs">${[[1,'Today'],[7,'7 days'],[30,'30 days']].map(([n,l])=>`<button class="tab" data-range="${n}" aria-pressed="${n===range}">${l}</button>`).join('')}</div>
+    <div class="figs">${[['visitors','Visitors'],['visits','Visits'],['actions','Clicks and plays'],['accounts','New accounts']].map(([k,l])=>`<div><b>${num(s[k])}</b><span>${l}</span></div>`).join('')}</div></section>
+  <section><h3>Visitors per ${range===1?'hour':'day'} <small>most: ${num(Math.max(0,...S.map(x=>x.n)))}</small></h3><div class="bars">${S.map(x=>`<button type="button" style="--h:${x.n?Math.max(2,x.n/top*100):0}%" aria-label="${slot(x.t,1)}: ${people(x.n)}"><span>${slot(x.t,1)}: ${people(x.n)}</span></button>`).join('')}</div>
+    ${S.length?`<div class="axis"><span>${slot(S[0].t)}</span><span>${slot(S[S.length>>1].t)}</span><span>${slot(S.at(-1).t)}</span></div>`:''}<details ${tableOpen?'open':''}><summary>Show as a table</summary><table><tr><th>${range===1?'Hour':'Day'}</th><th>Visitors</th></tr>${S.filter(x=>x.n).map(x=>`<tr><td>${slot(x.t,1)}</td><td>${num(x.n)}</td></tr>`).join('')}</table></details></section>
+  <div class="pair"><section><h3>Most used</h3>${rows(s.top,x=>`<li><span>${TYPE[x.kind]}: ${esc(x.detail)}</span><span>${num(x.n)}</span></li>`,'No clicks yet.')}</section>
+  <section><h3>Where they come from</h3>${rows(s.sources,x=>`<li><span>${esc(x.name||'Direct')}</span><span>${num(x.n)}</span></li>`,'No visits yet.')}</section></div>
+  <section><h3>Everything that happened <small>latest first</small></h3>${rows(s.feed,x=>`<li><span>${who(x)} ${esc((DID[x.kind]||(()=>x.kind))(x.detail))}</span><span>${clock(x.at)}</span></li>`,'Nothing yet.')}</section>
+  <section><h3>Members <small>${num(s.members_total)} in total</small></h3>${rows(s.members,x=>`<li><span><b>${esc(x.name)}</b>, joined ${new Date(x.joined).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}</span><span>${x.seen?'seen '+clock(x.seen):'not seen lately'}</span></li>`,live?'No accounts yet.':'Members show here once accounts are switched on.')}</section>`};
+let tableOpen=false,asked=0;
+const loadStats=async()=>{const n=++asked;try{const s=await api.stats(range);if(n!==asked||!$('stats'))return;const f=document.activeElement?.dataset?.range;$('stats').innerHTML=statsView(s);if(f)$('stats').querySelector(`[data-range="${f}"]`)?.focus({preventScroll:true})}
+  catch(e){if(n===asked&&$('stats')&&!$('stats').querySelector('.figs'))$('stats').innerHTML=`<p class="bad">${/admin_stats|schema cache/.test(e.message||'')?'The statistics are not installed yet. Run setup.sql again in Supabase.':esc(e.message||'The statistics could not load.')}</p>`}};
+setInterval(()=>{if(dlg.open&&!document.hidden&&user?.admin&&$('stats')&&!body.querySelector('.bars :focus'))loadStats()},15000);
+body.addEventListener('toggle',e=>{if(e.target.closest('#stats'))tableOpen=e.target.open},true);
+const panels={
+  stats:()=>'<div id="stats"><p>Loading the statistics.</p></div>',
+  songs:()=>`${songForm(songEd||{})}<div class="list"><h3>Songs in order</h3>${songsNow().map((s,i)=>`<div class="line clipline">${s.cover_path?`<img src="${esc(site.media(s.cover_path,'songs'))}" alt="">`:'<span class="noimg">No cover</span>'}<div><b>${esc(s.title)}</b><br>${esc(s.artist)}</div><div class="acts">${i?`<button class="link" data-do="upSong" data-id="${esc(s.id)}">Move up</button>`:''}<button class="link" data-do="editSong" data-id="${esc(s.id)}">Edit</button><button class="link" data-do="dropSong" data-id="${esc(s.id)}">Delete</button></div></div>`).join('')||'<p>No songs yet. Until you add one, visitors see that songs are on the way.</p>'}</div>`,
+  clips:()=>`${clipForm(clipEd||{})}<div class="list"><h3>Clips in order</h3>${sorted().map((c,i)=>`<div class="line clipline">${c.poster_path?`<img src="${esc(site.media(c.poster_path))}" alt="">`:'<span class="noimg">No picture</span>'}<b>${esc(c.title)}</b><div class="acts">${i?`<button class="link" data-do="upClip" data-id="${esc(c.id)}">Move up</button>`:''}<button class="link" data-do="editClip" data-id="${esc(c.id)}">Edit</button><button class="link" data-do="dropClip" data-id="${esc(c.id)}">Delete</button></div></div>`).join('')||'<p>No clips. The section is hidden until you add one.</p>'}</div>`,
+  products:()=>`${productForm(editing||{status:'soon'})}<div class="list"><h3>On the site now</h3>${site.data.products.map(p=>`<div class="line">${p.image_path?`<img src="${esc(site.image(p))}" alt="">`:'<span class="noimg">No photo</span>'}<div><b>${esc(p.name)}</b><br>${esc(site.price(p))} ${STATUS[p.status]}</div><button class="link" data-do="edit" data-id="${esc(p.id)}">Edit</button><button class="link" data-do="drop" data-id="${esc(p.id)}">Delete</button></div>`).join('')||'<p>No merch yet. Until you add a piece, visitors see the design ideas.</p>'}</div>`,
+  links:()=>`<form id="links-form"><h3>Channel links</h3>${site.data.links.map(l=>`<div class="two">${field('l-'+l.key,NAMES[l.key]+' link','type="url" required maxlength="300"',l.url)}${field('h-'+l.key,'Text shown','required maxlength="40"',l.handle)}</div>`).join('')}<button class="btn">Save links</button>${msg}</form>`,
+  profile:()=>`<form id="rename"><h3>Your name</h3>${field('r-name','Username','required minlength="2" maxlength="24"',user.username)}<button class="btn">Save name</button>${msg}</form><form id="newPass"><h3>Change password</h3>${pw('n-pass','New password, 8 characters or more','new-password')}<button class="btn">Save password</button></form>`
+};
+const draw=()=>{
+  $('accBtn').setAttribute('aria-label',user?'Account: '+user.username:'Sign in or create an account');$('accBtn').classList.toggle('in',!!user);
+  if(!user){body.innerHTML=demoNote+guest[view]();return}
+  if(recovering){body.innerHTML=`<h2>Choose a new password</h2><form id="newPass">${pw('n-pass','New password, 8 characters or more','new-password')}<button class="btn">Save password</button>${msg}</form>`;return}
+  const t=user.admin?{stats:'Stats',products:'Merch',clips:'Clips',songs:'Songs',links:'Links',profile:'Profile'}:{profile:'Profile'};if(!t[tab])tab='profile';
+  body.innerHTML=`${live?'':'<div class="note"><b>Demo mode.</b> Changes disappear when you reload.</div>'}<h2>${user.admin?'Admin panel':'Hi '+esc(user.username)}</h2><p class="who">${esc(user.email)} <button class="link" data-do="out">Sign out</button></p>${user.admin?`<div class="tabs">${Object.entries(t).map(([k,v])=>`<button class="tab" data-tab="${k}" aria-pressed="${k===tab}">${v}</button>`).join('')}</div>`:''}<div class="panel">${panels[tab]()}</div>`;if(tab==='stats')loadStats();
+};
+const say=(t,bad)=>{let m=$('msg');if(m){m.textContent=t;m.className=bad?'bad':'good'}};
+const open=()=>{if(!dlg.open)dlg.showModal()};
+const v=i=>$(i).value.trim();
+const https=s=>{let u;try{u=new URL(s)}catch{}if(u?.protocol!=='https:'||/[\s"<>]/.test(s))throw Error('Links must start with https://');return s};
+
+const submit={
+  async signIn(){await api.signIn(v('f-email'),$('f-pass').value);await enter();record('login')},
+  async signUp(){if(v('f-user').length<2)throw Error('Choose a username of at least 2 characters.');const now=await api.signUp(v('f-email'),$('f-pass').value,v('f-user'));if(now)await enter();else{body.innerHTML='<h2>Check your email</h2><p>Open the link we sent you to finish creating your account.</p>'}},
+  async lost(){await api.reset(v('f-email'));say(live?'If this email has an account, a reset link is on its way.':'Demo: no email was sent.')},
+  async rename(){const n=v('r-name');if(n.length<2)throw Error('Use at least 2 characters.');await api.rename(n);user.username=n;draw();say('Name saved.')},
+  async newPass(){await api.password($('n-pass').value);const r=recovering;recovering=false;draw();if(r)history.replaceState(null,'',here());say(live?'Password saved.':'Demo: password not changed.')},
+  async product(){
+    const f=$('p-img').files[0],buy=v('p-buy');if(!v('p-name'))throw Error('Give the piece a name.');
+    if(f&&!['image/jpeg','image/png','image/webp'].includes(f.type))throw Error('Use a JPG, PNG or WebP photo.');if(f&&f.size>5242880)throw Error('This photo is over 5 MB. Use a smaller one.');
+    const row={name:v('p-name'),description:v('p-desc'),price:v('p-price')===''?null:+v('p-price'),sizes:v('p-sizes'),status:$('p-status').value,buy_url:buy?https(buy):null},was=!!editing;
+    await api.saveProduct(editing?.id,row,f,editing?.image_path);editing=null;await api.refresh();draw();say(was?'Changes saved.':'Added. It is on the site now.')},
+  async clip(){
+    const f=$('c-file').files[0],url=v('c-url'),old=clipEd;if(!v('c-title'))throw Error('Give the clip a title.');if(!old&&!f)throw Error('Choose a video.');
+    if(f&&!['video/mp4','video/webm'].includes(f.type))throw Error('Use an MP4 or WebM video.');if(f&&f.size>52428800)throw Error('This video is over 50 MB. Make it shorter or compress it.');
+    const row={title:v('c-title'),url:url?https(url):null};if(!old)row.position=Math.max(0,...site.data.clips.map(c=>c.position))+1;
+    let pic;if(f){say('Reading the video.');pic=await poster(f);say('Uploading. Keep this page open.')}
+    await api.saveClip(old?.id,row,f,pic,old);clipEd=null;await api.refresh();draw();say(old?'Changes saved.':'Clip added. It is on the site now.')},
+  async song(){
+    const f=$('s-file').files[0],pic=$('s-cover').files[0],old=songEd;if(!v('s-title'))throw Error('Give the song a title.');if(!old&&!f)throw Error('Choose a song.');
+    if(f&&!/^audio/.test(f.type)||f&&!SONG[f.type])throw Error('Use an MP3, M4A or OGG file.');if(f&&f.size>31457280)throw Error('This song is over 30 MB. Export it as MP3.');
+    if(pic&&!['image/jpeg','image/png','image/webp'].includes(pic.type))throw Error('Use a JPG, PNG or WebP cover.');if(pic&&pic.size>5242880)throw Error('This cover is over 5 MB. Use a smaller one.');
+    const row={title:v('s-title'),artist:v('s-artist')};if(!old)row.position=Math.max(0,...site.data.songs.map(s=>s.position))+1;
+    if(f){say('Reading the song.');row.duration=await songLength(f)}if(f||pic)say('Uploading. Keep this page open.');
+    await api.saveSong(old?.id,row,f,pic,old);songEd=null;await api.refresh();draw();say(old?'Changes saved.':'Song added. It is on the site now.')},
+  async 'links-form'(){
+    const rows=site.data.links.map(l=>({key:l.key,url:https(v('l-'+l.key)),handle:v('h-'+l.key)}));if(rows.some(r=>!r.handle))throw Error('Fill in the text shown for every link.');
+    for(const r of rows){const o=site.data.links.find(l=>l.key===r.key);if(o.url!==r.url||o.handle!==r.handle)await api.saveLink(r.key,r.url,r.handle)}
+    await api.refresh();draw();say('Links saved. They are live on the site.')}
+};
+const enter=async()=>{user=await api.me();tab=user?.admin?'stats':'profile';editing=clipEd=songEd=null;draw()};
+body.addEventListener('submit',async e=>{e.preventDefault();const b=e.target.querySelector('.btn');if(b.disabled)return;b.disabled=true;say('One moment.');try{try{await (ready??=api.boot())}catch(x){ready=null;throw x}await submit[e.target.id]()}catch(x){say(x.message||'Something went wrong. Try again.',true)}finally{b.disabled=false}});
+body.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;const {view:w,tab:t,do:d,id,range:days}=b.dataset;
+  if(days){range=+days;$('stats').querySelectorAll('[data-range]').forEach(x=>x.setAttribute('aria-pressed',x===b));loadStats();return}
+  if(w){view=w;draw()}else if(t){tab=t;editing=clipEd=songEd=null;draw()}
+  else if(d==='demoAdmin'){mem={email:'admin@example.com',username:'Demo admin',admin:true};enter()}
+  else if(d==='skip')dlg.close();
+  else if(d==='cancel'){editing=clipEd=songEd=null;draw()}
+  else if(d==='editClip'){clipEd=site.data.clips.find(c=>c.id===id);draw();$('c-title').focus()}
+  else if(d==='upClip'){const l=sorted(),i=l.findIndex(c=>c.id===id);[l[i-1],l[i]]=[l[i],l[i-1]];body.querySelectorAll('[data-do=upClip]').forEach(x=>x.disabled=true);try{await api.orderClips(l);await api.refresh();draw();say('Order saved.')}catch(x){draw();say(x.message,true)}}
+  else if(d==='dropClip'){
+    if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Delete for good?';return}
+    b.disabled=true;try{await api.dropClip(site.data.clips.find(c=>c.id===id));if(clipEd?.id===id)clipEd=null;await api.refresh();draw();say('Clip deleted.')}catch(x){b.disabled=false;say(x.message,true)}}
+  else if(d==='editSong'){songEd=site.data.songs.find(s=>s.id===id);draw();$('s-title').focus()}
+  else if(d==='upSong'){const l=songsNow(),i=l.findIndex(s=>s.id===id);[l[i-1],l[i]]=[l[i],l[i-1]];body.querySelectorAll('[data-do=upSong]').forEach(x=>x.disabled=true);try{await api.orderSongs(l);await api.refresh();draw();say('Order saved.')}catch(x){draw();say(x.message,true)}}
+  else if(d==='dropSong'){
+    if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Delete for good?';return}
+    b.disabled=true;try{await api.dropSong(site.data.songs.find(s=>s.id===id));if(songEd?.id===id)songEd=null;await api.refresh();draw();say('Song deleted.')}catch(x){b.disabled=false;say(x.message,true)}}
+  else if(d==='edit'){editing=site.data.products.find(p=>p.id===id);draw();$('p-name').focus()}
+  else if(d==='drop'){ // second press confirms
+    if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Delete for good?';return}
+    b.disabled=true;try{await api.drop(site.data.products.find(p=>p.id===id));if(editing?.id===id)editing=null;await api.refresh();draw();say('Deleted.')}catch(x){b.disabled=false;say(x.message,true)}}
+  else if(d==='out'){try{await api.signOut();user=null;view='in';draw()}catch(x){say(x.message,true)}}
+});
+$('accX').onclick=()=>dlg.close();
+let ready;const start=()=>ready??=api.boot().then(enter).catch(e=>{ready=null;body.innerHTML='<h2>Accounts</h2><p></p>';body.querySelector('p').textContent=e.message});
+$('accBtn').onclick=()=>{if(!ready)body.innerHTML='<p>One moment.</p>';open();start()};
+// Returning members and email links load straight away
+let known=false;try{known=Object.keys(localStorage).some(k=>/^sb-.*-auth-token$/.test(k))}catch{}
+const ident=live&&(known||/access_token|error_description/.test(location.hash))?start():Promise.resolve();
+// Counting starts once we know if this is a member
+ident.then(()=>record('visit'));
+// Visitors without an account get the sign-in window on arrival, once per browser session
+ident.then(()=>{
+  let asked=false;try{asked=sessionStorage.getItem('o1-asked');sessionStorage.setItem('o1-asked','1')}catch{}
+  if(asked||user||recovering||dlg.open||$('accBtn').hidden||/access_token|error_description/.test(location.hash))return;
+  view='in';draw();open();
+  ready??=api.boot().then(async()=>{if(await api.me())await enter()}).catch(e=>{ready=null;say(e.message,true)})});
+addEventListener('o1',e=>ident.then(()=>record(...e.detail)));
+setInterval(ping,30000);document.addEventListener('visibilitychange',ping);
+}
