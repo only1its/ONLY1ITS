@@ -375,7 +375,7 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
   }, { passive: false });
 })();
 </script>
-<!-- Side Panels (Songs Left + Games Right) + DJ Knob -->
+<!-- ALL-IN-ONE: Side Panels + DJ Knob + Kick Live Game + Menu Effect -->
 <style>
 .side-panel{position:fixed;top:50%;transform:translateY(-50%);width:190px;z-index:2;background:#130b0ed9;backdrop-filter:blur(8px);border:1px solid #ff2b3a44;border-radius:18px;padding:16px 14px;box-shadow:0 10px 30px #0009;cursor:none}
 .side-left{left:18px}
@@ -389,6 +389,11 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
 .eq i:nth-child(2){animation-delay:.2s}.eq i:nth-child(3){animation-delay:.4s}
 @keyframes eq{from{height:3px}to{height:10px}}
 @media(max-width:1280px){.side-panel{display:none}}
+
+@keyframes menuBtnPop{0%{transform:scale(1);box-shadow:0 0 0 #ff2b3a}45%{transform:scale(.91);box-shadow:0 0 28px #ff2b3acc}100%{transform:scale(1);box-shadow:0 8px 25px #ff2b3a55}}
+@keyframes dropCascade{from{opacity:0;transform:translateY(-10px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+.menu-pop{animation:menuBtnPop .35s cubic-bezier(.2,1.5,.4,1)!important}
+.menu-drop-anim{animation:dropCascade .28s cubic-bezier(.2,1.3,.4,1) forwards!important}
 </style>
 
 <!-- Left Panel: Songs -->
@@ -411,49 +416,7 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
   </div>
 </aside>
 
-<script>
-(() => {
-  const titleEl = document.getElementById('kick-game-title');
-  const badgeEl = document.getElementById('kick-status-badge');
-  const boxEl = document.getElementById('kick-game-box');
-
-  async function fetchKickGame() {
-    try {
-      const res = await fetch('https://kick.com');
-      if (!res.ok) return;
-      const data = await res.json();
-
-      // T2ekked wach rak Live daba f Kick
-      if (data.livestream && data.livestream.is_live) {
-        const cat = data.livestream.categories?.[0];
-        const gameName = cat?.name || 'Just Chatting';
-        const cover = cat?.banner?.url || '';
-
-        titleEl.textContent = 'PLAYING NOW';
-        badgeEl.textContent = '● LIVE';
-        badgeEl.style.background = '#53fc1822';
-        badgeEl.style.color = '#53fc18';
-        badgeEl.style.border = '1px solid #53fc1866';
-
-        boxEl.innerHTML = `
-          <a href="https://kick.com" target="_blank" rel="noopener" style="display:flex;flex-direction:column;gap:8px;text-decoration:none;color:#fff;padding:6px;border-radius:12px;background:#ff2b3a1a;border:1px solid #ff2b3a55;cursor:none">
-            ${cover ? `<img src="${cover}" alt="${gameName}" style="width:100%;height:110px;object-fit:cover;border-radius:8px">` : ''}
-            <div style="font-weight:700;font-size:14px;color:#ffd9dc;text-align:center">🎮 ${gameName}</div>
-            <div style="font-size:11px;color:#53fc18;text-align:center">Watch on Kick →</div>
-          </a>
-        `;
-      }
-    } catch (e) {
-      // Ila kan chi mochkil f l-API, kat-bqa l-lista l-3adiya
-    }
-  }
-
-  fetchKickGame();
-  setInterval(fetchKickGame, 60000); // Kat-t-actwaliza kol dqiqa (60s)
-})();
-</script>
-
-<!-- DJ Rotary Knob -->
+<!-- DJ Rotary Knob Volume -->
 <audio id="bg-music" preload="auto"></audio>
 <div id="dj-box" title="Dewer bach t-beddel sout" style="position:fixed;bottom:20px;right:20px;z-index:2;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:none;user-select:none">
   <div id="dj-ring" style="width:58px;height:58px;border-radius:50%;padding:4px;background:conic-gradient(from 225deg, #ff2b3a 0deg, #ff2b3a 67.5deg, #2a1216 67.5deg);box-shadow:0 6px 20px #000,0 0 12px #ff2b3a44;display:grid;place-items:center">
@@ -466,7 +429,7 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
 
 <script>
 (() => {
-  // Beddel smyat dyal l-aghaani hna (name: li kat-ban f l-page, file: smiya f GitHub)
+  // 1. DJ KNOB + PLAYLIST
   const playlist = [
     { name: 'Track 01', file: 'song1.mp3' },
     { name: 'Track 02', file: 'song2.mp3' },
@@ -486,7 +449,6 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
   let currentIndex = -1, started = false;
   audio.volume = volume;
 
-  // Rsem lista dyal l-aghaani f l-panel
   playlist.forEach((song, idx) => {
     const div = document.createElement('div');
     div.className = 'song-item';
@@ -499,16 +461,10 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
     listEl.appendChild(div);
   });
 
-  function updateActiveUI(idx) {
-    document.querySelectorAll('.song-item').forEach((el, i) => {
-      el.classList.toggle('active', i === idx);
-    });
-  }
-
   function playSong(idx) {
     currentIndex = idx;
     audio.src = playlist[idx].file;
-    updateActiveUI(idx);
+    document.querySelectorAll('.song-item').forEach((el, i) => el.classList.toggle('active', i === idx));
     return audio.play();
   }
 
@@ -526,16 +482,12 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
     if (started) return;
     playRandomSong().then(() => {
       started = true;
-      ['click', 'touchstart', 'keydown', 'scroll'].forEach(ev =>
-        document.removeEventListener(ev, tryStart)
-      );
+      ['click', 'touchstart', 'keydown', 'scroll'].forEach(ev => document.removeEventListener(ev, tryStart));
     }).catch(() => {});
   }
 
   tryStart();
-  ['click', 'touchstart', 'keydown', 'scroll'].forEach(ev =>
-    document.addEventListener(ev, tryStart, { passive: true })
-  );
+  ['click', 'touchstart', 'keydown', 'scroll'].forEach(ev => document.addEventListener(ev, tryStart, { passive: true }));
 
   function setVolume(v) {
     volume = Math.max(0, Math.min(1, v));
@@ -562,44 +514,54 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
     e.preventDefault();
     setVolume(volume + (e.deltaY < 0 ? 0.05 : -0.05));
   }, { passive: false });
-})();
-</script>
-<style>
-@keyframes menuBtnPop {
-  0% { transform: scale(1); box-shadow: 0 0 0 #ff2b3a; }
-  45% { transform: scale(0.91); box-shadow: 0 0 28px #ff2b3acc; }
-  100% { transform: scale(1); box-shadow: 0 8px 25px #ff2b3a55; }
-}
-@keyframes dropCascade {
-  from { opacity: 0; transform: translateY(-10px) scale(0.96); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-.menu-pop { animation: menuBtnPop 0.35s cubic-bezier(.2, 1.5, .4, 1) !important; }
-.menu-drop-anim { animation: dropCascade 0.28s cubic-bezier(.2, 1.3, .4, 1) forwards !important; }
-</style>
 
-<script>
-(() => {
-  // Kay-qelleb 3la l-bouton dyal Menu f nav
+  // 2. KICK LIVE GAME
+  const titleEl = document.getElementById('kick-game-title');
+  const badgeEl = document.getElementById('kick-status-badge');
+  const boxEl = document.getElementById('kick-game-box');
+
+  async function fetchKickGame() {
+    try {
+      const res = await fetch('https://kick.com');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.livestream && data.livestream.is_live) {
+        const cat = data.livestream.categories?.[0];
+        const gameName = cat?.name || 'Just Chatting';
+        const cover = cat?.banner?.url || '';
+        titleEl.textContent = 'PLAYING NOW';
+        badgeEl.textContent = '● LIVE';
+        badgeEl.style.background = '#53fc1822';
+        badgeEl.style.color = '#53fc18';
+        badgeEl.style.border = '1px solid #53fc1866';
+        boxEl.innerHTML = `
+          <a href="https://kick.com" target="_blank" rel="noopener" style="display:flex;flex-direction:column;gap:8px;text-decoration:none;color:#fff;padding:6px;border-radius:12px;background:#ff2b3a1a;border:1px solid #ff2b3a55;cursor:none">
+            ${cover ? `<img src="${cover}" alt="${gameName}" style="width:100%;height:110px;object-fit:cover;border-radius:8px">` : ''}
+            <div style="font-weight:700;font-size:14px;color:#ffd9dc;text-align:center">🎮 ${gameName}</div>
+            <div style="font-size:11px;color:#53fc18;text-align:center">Watch on Kick →</div>
+          </a>`;
+      }
+    } catch (e) {}
+  }
+  fetchKickGame();
+  setInterval(fetchKickGame, 60000);
+
+  // 3. MENU EFFECT
   const menuBtn = Array.from(document.querySelectorAll('nav button, nav a, header button'))
     .find(el => el.textContent.toLowerCase().includes('menu'));
-
-  if (!menuBtn) return;
-
-  menuBtn.addEventListener('click', () => {
-    // 1. Reset w replay dyal l-effet f l-bouton Menu
-    menuBtn.classList.remove('menu-pop');
-    void menuBtn.offsetWidth; // Force reflow bach l-browser i-3awed l-animation
-    menuBtn.classList.add('menu-pop');
-
-    // 2. Reset w replay dyal l-effet f l-lista li kat-hbet (Dropdown)
-    const dropdown = menuBtn.nextElementSibling || document.querySelector('nav ul, nav div[class*="menu"], [id*="menu"]');
-    if (dropdown && dropdown !== menuBtn) {
-      dropdown.classList.remove('menu-drop-anim');
-      void dropdown.offsetWidth;
-      dropdown.classList.add('menu-drop-anim');
-    }
-  });
+  if (menuBtn) {
+    menuBtn.addEventListener('click', () => {
+      menuBtn.classList.remove('menu-pop');
+      void menuBtn.offsetWidth;
+      menuBtn.classList.add('menu-pop');
+      const dropdown = menuBtn.nextElementSibling || document.querySelector('nav ul, nav div[class*="menu"], [id*="menu"]');
+      if (dropdown && dropdown !== menuBtn) {
+        dropdown.classList.remove('menu-drop-anim');
+        void dropdown.offsetWidth;
+        dropdown.classList.add('menu-drop-anim');
+      }
+    });
+  }
 })();
 </script>
 </body>
