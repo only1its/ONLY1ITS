@@ -422,37 +422,52 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
     setVolume(volume + (e.deltaY < 0 ? 0.05 : -0.05));
   }, { passive: false });
 
-  // 2. KICK LIVE GAME
+// 2. KICK LIVE GAME
+(() => {
+  const user = 'only1its'; // <-- Hna smiya dyal l-compte dyalek f Kick
   const titleEl = document.getElementById('kick-game-title');
   const badgeEl = document.getElementById('kick-status-badge');
   const boxEl = document.getElementById('kick-game-box');
+  const apiUrl = 'https://kick.com' + user;
 
   async function fetchKickGame() {
+    let data = null;
     try {
-      const res = await fetch('https://kick.com');
-      if (!res.ok) return;
-      const data = await res.json();
-      if (data.livestream && data.livestream.is_live) {
-        const cat = data.livestream.categories?.[0];
-        const gameName = cat?.name || 'Just Chatting';
-        const cover = cat?.banner?.url || '';
-        titleEl.textContent = 'PLAYING NOW';
-        badgeEl.textContent = '● LIVE';
-        badgeEl.style.background = '#53fc1822';
-        badgeEl.style.color = '#53fc18';
-        badgeEl.style.border = '1px solid #53fc1866';
-        boxEl.innerHTML = `
-          <a href="https://kick.com" target="_blank" rel="noopener" style="display:flex;flex-direction:column;gap:8px;text-decoration:none;color:#fff;padding:6px;border-radius:12px;background:#ff2b3a1a;border:1px solid #ff2b3a55;cursor:none">
-            ${cover ? `<img src="${cover}" alt="${gameName}" style="width:100%;height:110px;object-fit:cover;border-radius:8px">` : ''}
-            <div style="font-weight:700;font-size:14px;color:#ffd9dc;text-align:center">🎮 ${gameName}</div>
-            <div style="font-size:11px;color:#53fc18;text-align:center">Watch on Kick →</div>
-          </a>`;
-      }
+      const res = await fetch(apiUrl);
+      if (res.ok) data = await res.json();
     } catch (e) {}
+
+    // Ila blokah Cloudflare, kay-douz men proxy
+    if (!data) {
+      try {
+        const res2 = await fetch('https://corsproxy.io?' + encodeURIComponent(apiUrl));
+        if (res2.ok) data = await res2.json();
+      } catch (e) {}
+    }
+
+    if (data && data.livestream && data.livestream.is_live) {
+      const cat = data.livestream.categories && data.livestream.categories[0];
+      const gameName = (cat && cat.name) ? cat.name : 'Just Chatting';
+      const cover = (cat && cat.banner && cat.banner.url) ? cat.banner.url : '';
+
+      titleEl.textContent = 'PLAYING NOW';
+      badgeEl.textContent = '● LIVE';
+      badgeEl.style.background = '#53fc1822';
+      badgeEl.style.color = '#53fc18';
+      badgeEl.style.border = '1px solid #53fc1866';
+
+      boxEl.innerHTML = `
+        <a href="https://kick.com{user}" target="_blank" rel="noopener" style="display:flex;flex-direction:column;gap:8px;text-decoration:none;color:#fff;padding:6px;border-radius:12px;background:#ff2b3a1a;border:1px solid #ff2b3a55;cursor:none">
+          ${cover ? `<img src="${cover}" alt="${gameName}" style="width:100%;height:110px;object-fit:cover;border-radius:8px">` : ''}
+          <div style="font-weight:700;font-size:14px;color:#ffd9dc;text-align:center">🎮 ${gameName}</div>
+          <div style="font-size:11px;color:#53fc18;text-align:center">Watch on Kick →</div>
+        </a>`;
+    }
   }
   fetchKickGame();
   setInterval(fetchKickGame, 60000);
-
+})();
+  
   // 3. MENU EFFECT
   const menuBtn = Array.from(document.querySelectorAll('nav button, nav a, header button'))
     .find(el => el.textContent.toLowerCase().includes('menu'));
