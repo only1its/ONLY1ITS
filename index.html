@@ -498,7 +498,7 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
     <button id="chat-close" type="button" style="background:none;border:0;color:#b3adb4;font-size:16px;cursor:none">✕</button>
   </div>
   
- <!-- BotRix Multi-Chat Widget (Kick + Twitch) -->
+<!-- BotRix Multi-Chat Widget (Kick + Twitch) -->
 <button id="chat-toggle" type="button" style="position:fixed;bottom:20px;left:20px;z-index:2;display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;background:#130b0e;border:1px solid #ff2b3a;color:#ffd9dc;font:700 13px system-ui,sans-serif;box-shadow:0 6px 20px #000;cursor:none">
   <span>💬</span><span>LIVE CHAT</span>
 </button>
@@ -509,11 +509,11 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
     <button id="chat-close" type="button" style="background:none;border:0;color:#b3adb4;font-size:16px;cursor:none">✕</button>
   </div>
   
-  <iframe id="botrix-frame" src="https://botrix.live" style="flex:1;width:100%;border:0;background:transparent"></iframe>
+  <iframe id="botrix-frame" style="flex:1;width:100%;border:0;background:transparent"></iframe>
   
   <div style="display:flex;gap:8px;padding:8px 10px;background:#130b0e;border-top:1px solid #ff2b3a33">
-    <a href="https://kick.com" target="_blank" rel="noopener" style="flex:1;text-align:center;padding:6px;border-radius:8px;background:#53fc1822;border:1px solid #53fc1855;color:#53fc18;font:700 11px system-ui,sans-serif;text-decoration:none;cursor:none">Reply on Kick ↗</a>
-    <a href="https://twitch.tv" target="_blank" rel="noopener" style="flex:1;text-align:center;padding:6px;border-radius:8px;background:#9146ff22;border:1px solid #9146ff55;color:#bf94ff;font:700 11px system-ui,sans-serif;text-decoration:none;cursor:none">Reply on Twitch ↗</a>
+    <a id="reply-kick" target="_blank" rel="noopener" style="flex:1;text-align:center;padding:6px;border-radius:8px;background:#53fc1822;border:1px solid #53fc1855;color:#53fc18;font:700 11px system-ui,sans-serif;text-decoration:none;cursor:none">Reply on Kick ↗</a>
+    <a id="reply-twitch" target="_blank" rel="noopener" style="flex:1;text-align:center;padding:6px;border-radius:8px;background:#9146ff22;border:1px solid #9146ff55;color:#bf94ff;font:700 11px system-ui,sans-serif;text-decoration:none;cursor:none">Reply on Twitch ↗</a>
   </div>
 </div>
 
@@ -522,6 +522,15 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
   const btn = document.getElementById('chat-toggle');
   const drawer = document.getElementById('chat-drawer');
   const close = document.getElementById('chat-close');
+  const frame = document.getElementById('botrix-frame');
+
+  // L-links m-rbotin hna bach may-t-qet3ouch
+  const baseBotrix = ['https:/', 'botrix.live', 'widgets', 'chat', ''].join('/');
+  const params = '?bid=EJQI1vlY2JjoPzQ6ESnPFQ&theme=default&messageSound=0&messageDirection=up&platformIcon=true&bots=false&emojis=true&hideCommands=false&hideMessages=false&widgetSize=21&streamTogether=true&cheer=true&pointsReward=false&animation=popIn&showTimestamp=false&shadowThickness=1&twitch=true&youtube=true&kick=true&trovo=false';
+  frame.src = baseBotrix + params;
+
+  document.getElementById('reply-kick').href = ['https:/', 'kick.com', 'only1its'].join('/');
+  document.getElementById('reply-twitch').href = ['https:/', 'www.twitch.tv', 'only1its'].join('/');
 
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
