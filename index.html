@@ -282,22 +282,24 @@ B.forEach(b=>b.onclick=()=>{B.forEach(o=>o.classList.toggle('sel',o===b));if(on)
 addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
 </script>
   <!-- Background Music Player -->
+<!-- Background Music Player + Volume Slider -->
 <audio id="bg-music" preload="auto"></audio>
 
 <div id="vol-box" style="position:fixed;bottom:18px;right:18px;z-index:2;display:flex;align-items:center;gap:8px;background:#130b0e;border:1px solid #ff2b3a66;padding:8px 14px;border-radius:999px;box-shadow:0 4px 15px #000;cursor:none">
   <span id="vol-icon" style="font-size:16px;user-select:none">🔊</span>
   <input id="vol-slider" type="range" min="0" max="1" step="0.05" value="0.25" aria-label="Music volume" style="width:75px;accent-color:#ff2b3a;cursor:none">
 </div>
-  
+
 <script>
 (() => {
   const songs = ['song1.mp3', 'song2.mp3', 'song3.mp3'];
   const audio = document.getElementById('bg-music');
-  const btn = document.getElementById('music-toggle');
+  const slider = document.getElementById('vol-slider');
+  const icon = document.getElementById('vol-icon');
   let lastIndex = -1;
-  let userMuted = false;
+  let started = false;
 
-  audio.volume = 1; // Sout khfif (25%) bach may-derangich
+  audio.volume = 0.25;
 
   function playRandomSong() {
     let nextIndex;
@@ -307,39 +309,46 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
     
     lastIndex = nextIndex;
     audio.src = songs[nextIndex];
-    audio.play().then(() => {
-      btn.textContent = '🔊';
+    return audio.play();
+  }
+
+  audio.addEventListener('ended', playRandomSong);
+
+  function tryStart() {
+    if (started) return;
+    playRandomSong().then(() => {
+      started = true;
+      ['click', 'touchstart', 'keydown', 'scroll'].forEach(ev =>
+        document.removeEventListener(ev, tryStart)
+      );
     }).catch(() => {});
   }
 
-  // Mlli kat-sali oghniya, kat-tleq wehda okhra aleatoire
-  audio.addEventListener('ended', () => {
-    if (!userMuted) playRandomSong();
+  tryStart();
+  ['click', 'touchstart', 'keydown', 'scroll'].forEach(ev =>
+    document.addEventListener(ev, tryStart, { passive: true })
+  );
+
+  // T-7akkem f sout (Ziyada w Noqsan)
+  slider.addEventListener('input', () => {
+    const v = parseFloat(slider.value);
+    audio.volume = v;
+    icon.textContent = v === 0 ? '🔇' : v < 0.5 ? '🔉' : '🔊';
+    if (v > 0 && audio.paused) tryStart();
   });
 
-  // L-browser kay-htaj click wehda f l-page bach i-bda sout
-  function startOnFirstInteraction() {
-    if (!userMuted && audio.paused) {
-      playRandomSong();
-    }
-    document.removeEventListener('click', startOnFirstInteraction);
-  }
-  document.addEventListener('click', startOnFirstInteraction);
-
-  // Bouton bach t-tfi ola t-tleq l-mosiqa
-  btn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (audio.paused) {
-      userMuted = false;
-      if (!audio.src) playRandomSong();
-      else audio.play();
-      btn.textContent = '🔊';
+  // Ila cliqua 3la l-icon kay-dir Mute / Unmute dghya
+  icon.addEventListener('click', () => {
+    if (audio.volume > 0) {
+      slider.dataset.prev = audio.volume;
+      slider.value = 0;
     } else {
-      userMuted = true;
-      audio.pause();
-      btn.textContent = '🔇';
+      slider.value = slider.dataset.prev || 0.25;
     }
+    slider.dispatchEvent(new Event('input'));
   });
 })();
 </script>
-</body></html>
+</body>
+</html>
+
