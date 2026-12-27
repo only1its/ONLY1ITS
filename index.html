@@ -397,14 +397,61 @@ addEventListener('resize',()=>{if(!on){size();draw()}});size();draw()})();
   <div id="song-list"></div>
 </aside>
 
-<!-- Right Panel: Games -->
-<aside class="side-panel side-right" aria-label="Games I Play">
-  <div class="side-title"><span>GAMES</span><span>🎮</span></div>
-  <div class="game-item"><span>🎯</span><span>VALORANT</span></div>
-  <div class="game-item"><span>🌴</span><span>GTA VI / RP</span></div>
-  <div class="game-item"><span>🤠</span><span>RDR 2 RP</span></div>
-  <div class="game-item"><span>🚀</span><span>ARC Raiders</span></div>
+<!-- Right Panel: Live Game on Kick -->
+<aside class="side-panel side-right" aria-label="Current Game on Kick">
+  <div class="side-title">
+    <span id="kick-game-title">GAMES</span>
+    <span id="kick-status-badge" style="font-size:10px;padding:2px 6px;border-radius:99px;background:#2a1216;color:#b3adb4">OFFLINE</span>
+  </div>
+  <div id="kick-game-box">
+    <div class="game-item"><span>🎯</span><span>VALORANT</span></div>
+    <div class="game-item"><span>🌴</span><span>GTA VI / RP</span></div>
+    <div class="game-item"><span>🤠</span><span>RDR 2 RP</span></div>
+    <div class="game-item"><span>🚀</span><span>ARC Raiders</span></div>
+  </div>
 </aside>
+
+<script>
+(() => {
+  const titleEl = document.getElementById('kick-game-title');
+  const badgeEl = document.getElementById('kick-status-badge');
+  const boxEl = document.getElementById('kick-game-box');
+
+  async function fetchKickGame() {
+    try {
+      const res = await fetch('https://kick.com');
+      if (!res.ok) return;
+      const data = await res.json();
+
+      // T2ekked wach rak Live daba f Kick
+      if (data.livestream && data.livestream.is_live) {
+        const cat = data.livestream.categories?.[0];
+        const gameName = cat?.name || 'Just Chatting';
+        const cover = cat?.banner?.url || '';
+
+        titleEl.textContent = 'PLAYING NOW';
+        badgeEl.textContent = '● LIVE';
+        badgeEl.style.background = '#53fc1822';
+        badgeEl.style.color = '#53fc18';
+        badgeEl.style.border = '1px solid #53fc1866';
+
+        boxEl.innerHTML = `
+          <a href="https://kick.com" target="_blank" rel="noopener" style="display:flex;flex-direction:column;gap:8px;text-decoration:none;color:#fff;padding:6px;border-radius:12px;background:#ff2b3a1a;border:1px solid #ff2b3a55;cursor:none">
+            ${cover ? `<img src="${cover}" alt="${gameName}" style="width:100%;height:110px;object-fit:cover;border-radius:8px">` : ''}
+            <div style="font-weight:700;font-size:14px;color:#ffd9dc;text-align:center">🎮 ${gameName}</div>
+            <div style="font-size:11px;color:#53fc18;text-align:center">Watch on Kick →</div>
+          </a>
+        `;
+      }
+    } catch (e) {
+      // Ila kan chi mochkil f l-API, kat-bqa l-lista l-3adiya
+    }
+  }
+
+  fetchKickGame();
+  setInterval(fetchKickGame, 60000); // Kat-t-actwaliza kol dqiqa (60s)
+})();
+</script>
 
 <!-- DJ Rotary Knob -->
 <audio id="bg-music" preload="auto"></audio>
