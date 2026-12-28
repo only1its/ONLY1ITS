@@ -48,7 +48,7 @@ const real={
       for(const [k,f] of [['audio_path',file],['cover_path',cover]])if(f){const n=crypto.randomUUID()+'.'+SONG[f.type];ok(await box.upload(n,f,{contentType:f.type==='audio/x-m4a'?'audio/mp4':f.type}));up.push(n);row={...row,[k]:n}}
       const q=id?sb.from('songs').update(row).eq('id',id):sb.from('songs').insert(row);if(!ok(await q.select()).length)throw Error('Only an admin can change songs.')
     }catch(e){if(up.length)await box.remove(up);throw e}
-    await wipe([file&&old?.audio_path,cover&&old?.cover_path])},
+    await wipe([row.audio_path&&row.audio_path!==old?.audio_path&&old?.audio_path,cover&&old?.cover_path])},
   async dropSong(s){if(!ok(await sb.from('songs').delete().eq('id',s.id).select()).length)throw Error('Only an admin can delete songs.');await wipe([s.audio_path,s.cover_path])},
   async orderSongs(list){for(const [i,s] of list.entries())if(s.position!==i+1&&!ok(await sb.from('songs').update({position:i+1}).eq('id',s.id).select()).length)throw Error('Only an admin can move songs.')},
   async stats(days){return ok(await sb.rpc('admin_stats',{days}))},
@@ -59,7 +59,7 @@ const real={
 };
 // Files next to the site (videos/...) stay, only uploads are removed
 const clean=async c=>{const f=[c.video_path,c.poster_path].filter(p=>p&&!p.startsWith('videos/'));if(f.length)await sb.storage.from('clips').remove(f)};
-const wipe=async l=>{const f=l.filter(p=>p&&!p.startsWith('songs/'));if(f.length)await sb.storage.from('songs').remove(f)};
+const wipe=async l=>{const f=l.filter(p=>p&&!/^(songs\/|https:)/.test(p));if(f.length)await sb.storage.from('songs').remove(f)};
 const here=()=>location.origin+location.pathname;
 
 // ----- Demo: lives in memory until the page reloads
@@ -134,9 +134,15 @@ const poster=f=>new Promise((y,n)=>{
   x.muted=true;x.playsInline=true;x.preload='auto';x.onerror=bad;x.onloadeddata=()=>{x.onloadeddata=null;x.currentTime=Math.min(1,(x.duration||0)/2)};
   x.onseeked=()=>{if(!x.videoWidth)return bad();const c=document.createElement('canvas');c.width=480;c.height=Math.round(480*x.videoHeight/x.videoWidth);c.getContext('2d').drawImage(x,0,0,c.width,c.height);c.toBlob(b=>{if(!b)return bad();clearTimeout(t);URL.revokeObjectURL(u);y(b)},'image/jpeg',.82)};x.src=u});
 const songsNow=()=>[...site.data.songs].sort((a,b)=>a.position-b.position);
+// Any YouTube address becomes one clean form. A song inside a mix or playlist counts as that song
+const tube=s=>{let u;try{u=new URL(/^https?:/.test(s)?s:'https://'+s)}catch{}const h=u?.hostname.replace(/^(www|m|music)\./,''),p=u?.pathname.split('/')||[],id=h==='youtu.be'?p[1]:h==='youtube.com'?u.searchParams.get('v')||(/^(shorts|live|embed)$/.test(p[1])?p[2]:''):'',l=h==='youtube.com'&&u.searchParams.get('list');
+  if(/^[\w-]{11}$/.test(id||''))return 'https://www.youtube.com/watch?v='+id;if(l&&/^[\w-]+$/.test(l)&&!l.startsWith('RD'))return 'https://www.youtube.com/playlist?list='+l;throw Error('This is not a link to a YouTube song or playlist.')};
+// "Artist - Title (Official Video)" from YouTube fills the empty boxes
+const tubeName=async u=>{try{const r=await fetch('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent(u),{signal:AbortSignal.timeout(8000)});if(!r.ok)return{};const d=await r.json(),t=d.title.replace(/\s*[([][^)\]]*(official|video|audio|lyric|visuali[sz]er)[^)\]]*[)\]]/gi,'').trim()||d.title,i=t.indexOf(' - ');return i>0?{artist:t.slice(0,i),title:t.slice(i+3)}:{artist:d.author_name.replace(/ - Topic$|VEVO$/,''),title:t}}catch{return{}}};
 const songForm=s=>`<form id="song"><h3>${s.id?'Edit '+esc(s.title):'Add a song'}</h3>
-  <div class="two">${field('s-title','Title','required maxlength="60"',s.title)}${field('s-artist','Artist, optional','maxlength="60"',s.artist)}</div>
-  <label for="s-file">${s.id?'Replace the song, optional':'Song'}, MP3, M4A or OGG up to 30 MB<input id="s-file" type="file" accept=".mp3,.m4a,.ogg,audio/mpeg,audio/mp4,audio/ogg" ${s.id?'':'required'}></label>
+  ${field('s-link','YouTube link, opens on YouTube','type="url" maxlength="500" placeholder="https://www.youtube.com/watch?v=..."',site.yt(s.audio_path)?s.audio_path:'')}
+  <div class="two">${field('s-title','Title, empty to take it from YouTube','maxlength="60"',s.title)}${field('s-artist','Artist, optional','maxlength="60"',s.artist)}</div>
+  <label for="s-file">Or a song file you have the rights to, MP3, M4A or OGG up to 30 MB<input id="s-file" type="file" accept=".mp3,.m4a,.ogg,audio/mpeg,audio/mp4,audio/ogg"></label>
   <label for="s-cover">Cover, optional, JPG, PNG or WebP up to 5 MB<input id="s-cover" type="file" accept="image/jpeg,image/png,image/webp"></label>
   <div class="acts"><button class="btn">${s.id?'Save changes':'Add song'}</button>${s.id?'<button type="button" class="link" data-do="cancel">Cancel</button>':''}</div>${msg}</form>`;
 // Opens the song in the browser: proves it plays, and gives its length
@@ -170,7 +176,7 @@ const loadAdmins=async()=>{try{const l=await api.admins();if(!$('admins'))return
 const panels={
   admins:()=>`<form id="admin"><h3>Add an admin</h3><p>An admin can add, change and delete merch, clips, songs and links, and see the stats. Only you can add or remove admins.</p>${field('a-mail','Email of their account on this site','type="email" autocomplete="off" required maxlength="254"')}<button class="btn">Add admin</button>${msg}</form><div class="list"><h3>Admins now</h3><ul class="rows" id="admins"><li>Loading the admins.</li></ul></div>`,
   stats:()=>'<div id="stats"><p>Loading the statistics.</p></div>',
-  songs:()=>`${songForm(songEd||{})}<div class="list"><h3>Songs in order</h3>${songsNow().map((s,i)=>`<div class="line clipline">${s.cover_path?`<img src="${esc(site.media(s.cover_path,'songs'))}" alt="">`:'<span class="noimg">No cover</span>'}<div><b>${esc(s.title)}</b><br>${esc(s.artist)}</div><div class="acts">${i?`<button class="link" data-do="upSong" data-id="${esc(s.id)}">Move up</button>`:''}<button class="link" data-do="editSong" data-id="${esc(s.id)}">Edit</button><button class="link" data-do="dropSong" data-id="${esc(s.id)}">Delete</button></div></div>`).join('')||'<p>No songs yet. Until you add one, visitors see that songs are on the way.</p>'}</div>`,
+  songs:()=>`${songForm(songEd||{})}<div class="list"><h3>Songs in order</h3>${songsNow().map((s,i)=>`<div class="line clipline">${site.songPic(s)?`<img src="${esc(site.songPic(s))}" alt="">`:'<span class="noimg">No cover</span>'}<div><b>${esc(s.title)}</b><br>${esc(s.artist)}${site.yt(s.audio_path)?`${s.artist?', ':''}YouTube`:''}</div><div class="acts">${i?`<button class="link" data-do="upSong" data-id="${esc(s.id)}">Move up</button>`:''}<button class="link" data-do="editSong" data-id="${esc(s.id)}">Edit</button><button class="link" data-do="dropSong" data-id="${esc(s.id)}">Delete</button></div></div>`).join('')||'<p>No songs yet. Until you add one, visitors see that songs are on the way.</p>'}</div>`,
   clips:()=>`${clipForm(clipEd||{})}<div class="list"><h3>Clips in order</h3>${sorted().map((c,i)=>`<div class="line clipline">${c.poster_path?`<img src="${esc(site.media(c.poster_path))}" alt="">`:'<span class="noimg">No picture</span>'}<b>${esc(c.title)}</b><div class="acts">${i?`<button class="link" data-do="upClip" data-id="${esc(c.id)}">Move up</button>`:''}<button class="link" data-do="editClip" data-id="${esc(c.id)}">Edit</button><button class="link" data-do="dropClip" data-id="${esc(c.id)}">Delete</button></div></div>`).join('')||'<p>No clips. The section is hidden until you add one.</p>'}</div>`,
   products:()=>`${productForm(editing||{status:'soon'})}<div class="list"><h3>On the site now</h3>${site.data.products.map(p=>`<div class="line">${p.image_path?`<img src="${esc(site.image(p))}" alt="">`:'<span class="noimg">No photo</span>'}<div><b>${esc(p.name)}</b><br>${esc(site.price(p))} ${STATUS[p.status]}</div><button class="link" data-do="edit" data-id="${esc(p.id)}">Edit</button><button class="link" data-do="drop" data-id="${esc(p.id)}">Delete</button></div>`).join('')||'<p>No merch yet. Until you add a piece, visitors see the design ideas.</p>'}</div>`,
   links:()=>`<form id="links-form"><h3>Channel links</h3>${site.data.links.map(l=>`<div class="two">${field('l-'+l.key,NAMES[l.key]+' link','type="url" required maxlength="300"',l.url)}${field('h-'+l.key,'Text shown','required maxlength="40"',l.handle)}</div>`).join('')}<button class="btn">Save links</button>${msg}</form>`,
@@ -206,10 +212,12 @@ const submit={
     let pic;if(f){say('Reading the video.');pic=await poster(f);say('Uploading. Keep this page open.')}
     await api.saveClip(old?.id,row,f,pic,old);clipEd=null;await api.refresh();draw();say(old?'Changes saved.':'Clip added. It is on the site now.')},
   async song(){
-    const f=$('s-file').files[0],pic=$('s-cover').files[0],old=songEd;if(!v('s-title'))throw Error('Give the song a title.');if(!old&&!f)throw Error('Choose a song.');
+    const f=$('s-file').files[0],pic=$('s-cover').files[0],old=songEd,was=old&&site.yt(old.audio_path)?old.audio_path:'',link=v('s-link')?tube(v('s-link')):'';
+    if(f&&link&&link!==was)throw Error('Use a YouTube link or a file, not both.');if(!f&&!link&&(!old||was))throw Error('Paste a YouTube link or choose a song file.');
     if(f&&!/^audio/.test(f.type)||f&&!SONG[f.type])throw Error('Use an MP3, M4A or OGG file.');if(f&&f.size>31457280)throw Error('This song is over 30 MB. Export it as MP3.');
     if(pic&&!['image/jpeg','image/png','image/webp'].includes(pic.type))throw Error('Use a JPG, PNG or WebP cover.');if(pic&&pic.size>5242880)throw Error('This cover is over 5 MB. Use a smaller one.');
-    const row={title:v('s-title'),artist:v('s-artist')};if(!old)row.position=Math.max(0,...site.data.songs.map(s=>s.position))+1;
+    const row={title:v('s-title'),artist:v('s-artist')};if(link&&!f&&!row.title){say('Asking YouTube for the title.');const y=await tubeName(link);row.title=(y.title||'').slice(0,60);row.artist||=(y.artist||'').slice(0,60)}
+    if(!row.title){$('s-title').focus();throw Error('Give the song a title.')}if(link&&!f&&link!==was){row.audio_path=link;row.duration=0}if(!old)row.position=Math.max(0,...site.data.songs.map(s=>s.position))+1;
     if(f){say('Reading the song.');row.duration=await songLength(f)}if(f||pic)say('Uploading. Keep this page open.');
     await api.saveSong(old?.id,row,f,pic,old);songEd=null;await api.refresh();draw();say(old?'Changes saved.':'Song added. It is on the site now.')},
   async admin(){const m=v('a-mail');await api.addAdmin(m);$('a-mail').value='';await loadAdmins();say(m+' is an admin now. They see the panel after they reload the site.')},

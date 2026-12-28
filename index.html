@@ -84,7 +84,7 @@ h1{animation:strike 1.3s linear}@keyframes strike{0%,18%,46%{opacity:.18}20%,44%
 .now{display:grid;gap:4px}.now .big{font-size:clamp(26px,3.200vw,40px);overflow-wrap:anywhere;color:#fff;text-shadow:0 0 3px var(--c),0 0 14px var(--c)}#songBy{color:var(--soft);font-size:18px}
 .ctl{display:flex;align-items:center;gap:8px}.ctl button{width:46px;height:46px;flex:none;border-radius:50%}.ctl button:hover{background:#3b1429}.ctl svg{width:20px;height:20px;fill:currentColor;display:block;margin:auto}
 #playSong{width:58px;height:58px;background:#ff3f9a;color:#14040c;box-shadow:0 0 26px #ff3f9a99}#playSong:hover{background:#ff6cb2}#playSong svg{width:24px;height:24px}#seek{flex:1;height:44px;accent-color:#ff3f9a}#clock{font-variant-numeric:tabular-nums;white-space:nowrap}
-#songList{display:grid;gap:8px;max-height:330px;overflow:auto;padding:4px}.song{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:14px;align-items:center;text-align:left;padding:8px 14px 8px 8px;border-radius:14px;border:1.500px solid #0000}.song:hover{background:#26101c}
+#songList{display:grid;gap:8px;max-height:330px;overflow:auto;padding:4px}.song{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:14px;align-items:center;text-align:left;padding:8px 14px 8px 8px;border-radius:14px;border:1.500px solid #0000}.song:hover{background:#26101c}a.song{color:inherit;text-decoration:none}a.song>span:last-child{font-size:15px;color:#ff9dcd}
 .song[aria-pressed=true]{background:#3b1429;border-color:#ff9dcd}.song img,.song i{width:48px;height:48px;border-radius:10px;object-fit:cover;display:block}.song i{background:radial-gradient(circle,#08050b 0 8%,#ff3f9a 9% 26%,#0000 27%),repeating-radial-gradient(circle,#0b080d 0 2px,#2a2030 2px 4px);border-radius:50%}
 .song b,.song small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.song small{font-size:15px;color:var(--soft)}
 
@@ -294,24 +294,28 @@ vid.onvolumechange=vid.onplay=vid.onpause=()=>{if(!vid.muted&&!vid.paused)tune.p
 const eye=new IntersectionObserver(([e])=>{seen=e.isIntersecting;seen?playClip():vid.pause()},{threshold:.3});
 
 // ----- Songs: the admin fills the list. A playing song stops the site beat and clip sound
-const tune=new Audio();tune.preload='none';let songs=[],now=0;
+const tune=new Audio();tune.preload='none';let songs=[],now=0,shelf=[],away=false;
+// A song is a file to play here, or a YouTube link that opens there. YouTube gives the picture
+const yt=p=>/^https:\/\/www\.youtube\.com\/(watch\?v=[\w-]{11}|playlist\?list=[\w-]+)$/.test(p||''),songPic=s=>s.cover_path?media(s.cover_path,'songs'):yt(s.audio_path)&&s.audio_path.includes('watch?v=')?`https://i.ytimg.com/vi/${s.audio_path.slice(-11)}/mqdefault.jpg`:'';
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const songFace=()=>{const s=songs[now],on=!tune.paused;if(!s)return;
   $('playSong').innerHTML=`<svg viewBox="0 0 24 24"><path d="${on?'M5 4h5v16H5zM14 4h5v16h-5z':'M7 3l14 9-14 9z'}"/></svg>`;$('playSong').setAttribute('aria-label',on?'Pause song':'Play song');$('disc').classList.toggle('on',on);
   $('songName').textContent=s.title;$('songBy').textContent=tune.error?"This song can't play here.":s.artist;const c=s.cover_path?media(s.cover_path,'songs'):'';$('cover').hidden=!c;if(c&&$('cover').src!==c)$('cover').src=c;
-  [...$('songList').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===now))};
+  $('songList').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i===now))};
 const songTime=()=>{const d=isFinite(tune.duration)&&tune.duration||songs[now]?.duration||0,t=tune.currentTime;$('seek').value=d?t/d*1000:0;$('clock').textContent=mmss(t)+(d?' / '+mmss(d):'')};
 const cue=(i,go)=>{now=(i+songs.length)%songs.length;const u=media(songs[now].audio_path,'songs');if(tune.dataset.u!==u){tune.dataset.u=u;tune.src=u}if(go)tune.play().catch(()=>{});songFace();songTime()};
-const drawSongs=list=>{if(list.length&&JSON.stringify(list)===JSON.stringify(songs))return;const cur=songs[now]?.id;songs=list;
-  $('player').hidden=!list.length;$('noSongs').hidden=!!list.length;$('songText').textContent=list.length?'Press play. The site beat stops while a song is on.':'';
-  $('songList').innerHTML=list.map((s,i)=>`<button class="song" data-i="${i}">${s.cover_path?`<img src="${esc(media(s.cover_path,'songs'))}" alt="">`:'<i></i>'}<span><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></span><span>${s.duration?mmss(s.duration):''}</span></button>`).join('');
-  if(!list.length){tune.pause();tune.removeAttribute('src');tune.dataset.u='';$('cover').hidden=true;$('disc').classList.remove('on');return}
-  const at=list.findIndex(s=>s.id===cur);if(at<0)tune.pause();cue(Math.max(0,at))};
+const drawSongs=list=>{if(list.length&&JSON.stringify(list)===JSON.stringify(shelf))return;const cur=songs[now]?.id;shelf=list;songs=list.filter(s=>!yt(s.audio_path));const out=list.length-songs.length;let n=0;
+  $('player').hidden=!list.length;$('noSongs').hidden=!!list.length;document.querySelector('.now').hidden=document.querySelector('.ctl').hidden=!songs.length;$('songText').textContent=songs.length?'Press play. The site beat stops while a song is on.'+(out?' Songs marked YouTube open there.':''):out?'Pick a song. It opens on YouTube.':'';
+  $('songList').innerHTML=list.map(s=>{const l=yt(s.audio_path),pic=songPic(s),t=l?'a':'button';return `<${t} class="song" ${l?`href="${esc(s.audio_path)}" target="_blank" rel="noopener"`:`data-i="${n++}"`}>${pic?`<img src="${esc(pic)}" alt="">`:'<i></i>'}<span><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></span><span>${l?'YouTube':s.duration?mmss(s.duration):''}</span></${t}>`}).join('');
+  if(!songs.length){tune.pause();tune.removeAttribute('src');tune.dataset.u='';const pic=list.map(songPic).find(Boolean);$('cover').hidden=!pic;if(pic)$('cover').src=pic;$('disc').classList.remove('on');return}
+  const at=songs.findIndex(s=>s.id===cur);if(at<0)tune.pause();cue(Math.max(0,at))};
 $('cover').onerror=()=>{$('cover').hidden=true};let sung=null;tune.onplay=()=>{const s=songs[now];if(s&&sung!==s.id){sung=s.id;track('song',s.title)}vid.muted=true;songFace();beatSync()};tune.onpause=()=>{songFace();beatSync()};tune.onerror=songFace;tune.ontimeupdate=tune.onloadedmetadata=songTime;tune.onended=()=>cue(now+1,true);
 // Title and buttons on the phone's lock screen and the keyboard's media keys
 const ms=navigator.mediaSession;if(ms&&window.MediaMetadata){tune.addEventListener('play',()=>{const s=songs[now];if(s)ms.metadata=new MediaMetadata({title:s.title,artist:s.artist||'ONLY1ITS',artwork:[{src:new URL(s.cover_path?media(s.cover_path,'songs'):MEDIA+'logo.png',location.href).href}]})});
   for(const [a,f] of [['play',()=>cue(now,true)],['pause',()=>tune.pause()],['nexttrack',()=>cue(now+1,true)],['previoustrack',()=>cue(now-1,true)]])try{ms.setActionHandler(a,()=>{if(songs.length)f()})}catch{}}
 $('playSong').onclick=()=>tune.paused?cue(now,true):tune.pause();$('nextSong').onclick=()=>cue(now+1,true);$('prevSong').onclick=()=>{if(tune.currentTime>4||songs.length<2){tune.currentTime=0;tune.play().catch(()=>{})}else cue(now-1,true)};
+// Leaving for YouTube: nothing here plays over the song until the visitor is back
+const leave=e=>{const a=e.target.closest('a');if(!a||e.type==='auxclick'&&e.button!==1)return;track('link','YouTube: '+a.querySelector('b').textContent);away=true;tune.pause();if(!vid.muted)vid.pause();beatSync();setTimeout(()=>{if(!document.hidden){away=false;beatSync()}},4000)};$('songList').addEventListener('click',leave);$('songList').addEventListener('auxclick',leave);
 $('songList').onclick=e=>{const b=e.target.closest('[data-i]');if(b)+b.dataset.i===now&&!tune.paused?tune.pause():cue(+b.dataset.i,true)};
 $('seek').oninput=()=>{if(isFinite(tune.duration)&&tune.duration)tune.currentTime=$('seek').value/1000*tune.duration};
 
@@ -409,7 +413,7 @@ const beat=t=>{
   if(bar%8===0&&s===0)hiss('highpass',4500,t,.22,1.3,hat)};
 const playing=()=>!!ac&&ac.state==='running'&&!!clock;
 // Keeps playing in the background, but never starts in a tab nobody has looked at yet
-let looked=false;const wants=()=>want&&(looked||=!document.hidden)&&(vid.muted||vid.paused)&&tune.paused;
+let looked=false;const wants=()=>want&&!away&&(looked||=!document.hidden)&&(vid.muted||vid.paused)&&tune.paused;
 const pump=()=>{if(ac.state!=='running')return;if(at<ac.currentTime)at=ac.currentTime+.06;const ahead=document.hidden?2.5:.14;while(at<ac.currentTime+ahead){beat(at);at+=STEP;n16++}};
 function duck(s){if(!playing())return;const g=duckG.gain,t=ac.currentTime;g.cancelScheduledValues(t);g.setTargetAtTime(.25,t,.05);g.setTargetAtTime(1,t+s,.3)}
 function beatSync(){
@@ -430,7 +434,7 @@ $('vol').value=load('o1-vol',45);const songVol=()=>{tune.volume=($('vol').value/
 // Starts on arrival when the browser allows it. If not, the first tap, click or key anywhere starts it
 const wake=e=>{if(playing())return face();if(!want||e.target.closest?.('#pp'))return;beatSync()};
 for(const t of ['pointerdown','pointerup','touchend','click','keydown'])addEventListener(t,wake,{capture:true,passive:true});
-document.addEventListener('visibilitychange',()=>{beatSync();if(clock)pump()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)away=false;beatSync();if(clock)pump()});
 beatSync();
 // The menu lights up the section you are in
 const spy=()=>{const p=place();for(const a of document.querySelectorAll('header a:not(.big)'))a.hash==='#'+p?a.setAttribute('aria-current','true'):a.removeAttribute('aria-current')};addEventListener('scroll',spy,{passive:true});
@@ -487,7 +491,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape')chat(false)});
 const site=window.site={place,
   data:{products:[],songs:[],clips:CLIPS.map(([f,s,url],i)=>({id:f,title:s+' '+(i%3+1),url,video_path:`videos/${f}.mp4`,poster_path:`videos/${f}.jpg`,position:i+1})),links:Object.keys(LINKS).map(k=>({key:k,url:LINKS[k],handle:document.querySelector(`[data-handle=${k}]`).textContent}))},
   price:p=>p.price==null?'':(+p.price).toLocaleString('en-US',{maximumFractionDigits:2})+' MAD',
-  media,
+  media,yt,songPic,
   image:p=>p.image_path.startsWith('blob:')?p.image_path:cfg.url+'/storage/v1/object/public/products/'+encodeURIComponent(p.image_path),
   render(){
     for(const l of site.data.links)if(l.key in LINKS&&safe(l.url)){LINKS[l.key]=l.url;document.querySelector(`[data-handle=${l.key}]`).textContent=l.handle}
