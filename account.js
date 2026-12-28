@@ -10,7 +10,7 @@ const STATUS={soon:'Coming soon',available:'Available',sold_out:'Sold out'},NAME
 const SONG={'audio/mpeg':'mp3','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/ogg':'ogg','image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const ok=({data,error})=>{if(error)throw error;return data};
-let sb,user=null,view='in',tab='stats',range=1,editing=null,clipEd=null,songEd=null,recovering=false,asks=null,asking=false;
+let sb,user=null,view='in',tab='stats',range=1,editing=null,clipEd=null,songEd=null,recovering=false,asks=null,notes=null,noteKind='',asking=false;
 
 // ----- Supabase
 const kept=()=>{try{return Object.keys(localStorage).some(k=>/^sb-.*-auth-token$/.test(k))}catch{return false}}; // this browser remembers a member
@@ -60,6 +60,10 @@ const real={
   async admins(){return ok(await sb.rpc('admin_list'))},
   async addAdmin(mail){ok(await sb.rpc('admin_add',{mail}))},
   async dropAdmin(who){ok(await sb.rpc('admin_remove',{who}))},
+  async sendNote(r){ok(await sb.rpc('feedback_send',r))},
+  async notes(){return ok(await sb.from('feedback').select('*').order('at',{ascending:false}))},
+  async doneNote(id,done){if(!ok(await sb.from('feedback').update({done}).eq('id',id).select()).length)throw Error('Only an admin can change feedback.')},
+  async dropNote(id){if(!ok(await sb.from('feedback').delete().eq('id',id).select()).length)throw Error('Only an admin can delete feedback.')},
   async sendCollab(r){ok(await sb.rpc('collab_send',r))},
   async collabs(){return ok(await sb.from('collabs').select('*').order('at',{ascending:false}))},
   async doneCollab(id,done){if(!ok(await sb.from('collabs').update({done}).eq('id',id).select()).length)throw Error('Only an admin can change requests.')},
@@ -72,7 +76,7 @@ const wipe=async l=>{const f=l.filter(p=>p&&!/^(songs\/|https:)/.test(p));if(f.l
 const here=()=>page?new URL('./',location.href).href:location.origin+location.pathname;
 
 // ----- Demo: lives in memory until the page reloads
-let mem=peek==='member'?{email:'member@example.com',username:'Member',admin:false}:null,inbox=[],team=[{id:'1',email:'admin@example.com',username:'Demo admin',owner:true}];const seenHere=[],opened=new Date().toISOString();
+let box=[];let mem=peek==='member'?{email:'member@example.com',username:'Member',admin:false}:null,inbox=[],team=[{id:'1',email:'admin@example.com',username:'Demo admin',owner:true}];const seenHere=[],opened=new Date().toISOString();
 const demo={
   async boot(){},async me(){return mem&&{...mem}},
   async signUp(email,_,username){mem={email,username,admin:false};return true},
@@ -94,6 +98,8 @@ const demo={
   async admins(){return team},
   async addAdmin(email){if(team.some(a=>a.email===email))throw Error('This person is already an admin.');team=[...team,{id:crypto.randomUUID(),email,username:email.split('@')[0],owner:false}]},
   async dropAdmin(id){team=team.filter(a=>a.id!==id)},
+  async sendNote(r){box=[{id:crypto.randomUUID(),at:new Date().toISOString(),user_id:mem?'1':null,name:mem?.username||r.who,kind:r.what,stars:r.rating,message:r.body,done:false},...box]},async notes(){return box},
+  async doneNote(id,done){box=box.map(x=>x.id===id?{...x,done}:x)},async dropNote(id){box=box.filter(x=>x.id!==id)},
   async sendCollab(r){inbox=[{id:crypto.randomUUID(),at:new Date().toISOString(),name:r.who,kind:r.what,contact:r.reach,message:r.body,done:false},...inbox]},async collabs(){return inbox},
   async doneCollab(id,done){inbox=inbox.map(x=>x.id===id?{...x,done}:x)},async dropCollab(id){inbox=inbox.filter(x=>x.id!==id)},
   async refresh(){site.render()}
@@ -194,10 +200,25 @@ const fresh=()=>(asks||[]).filter(x=>!x.done).length,askTab=()=>'Collabs'+(fresh
 const asksView=()=>asks===null?'<p>Loading the requests.</p>':[...asks].sort((a,b)=>a.done-b.done).map(x=>`<div class="ask ${x.done?'done':''}"><div><b>${esc(x.name)}</b> <small>${esc(x.kind)}, ${clock(x.at)}${x.done?', done':''}</small></div><p>${esc(x.message)}</p><div>Answer on: ${/^[^\s@<>"?&]+@[^\s@<>"?&]+\.[a-z]{2,}$/i.test(x.contact)?`<a href="mailto:${esc(x.contact)}">${esc(x.contact)}</a>`:`<b>${esc(x.contact)}</b>`}</div><div class="acts"><button class="link" data-do="doneAsk" data-id="${esc(x.id)}">${x.done?'Mark as new':'Mark as done'}</button><button class="link" data-do="dropAsk" data-id="${esc(x.id)}">Delete</button></div></div>`).join('')||'<p>No requests yet. They show here when someone uses the collab form.</p>';
 const loadAsks=async()=>{let bad='';try{asks=await api.collabs()}catch(e){bad=/collabs|schema cache/.test(e.message||'')?'The collab requests are not installed yet. Run collabs.sql in Supabase.':e.message||'The requests could not load.'}
   const t=body.querySelector('[data-tab=collabs]');if(t)t.querySelector('span').textContent=askTab();if($('asks')){if(bad)$('asks').innerHTML=`<p class="bad">${esc(bad)}</p>`;else $('asks').innerHTML=asksView()}};
+// ----- Feedback: opinions, ideas and problems. Anyone sends, only admins read
+const ABOUTS={Opinion:'My opinion',Idea:'Something to add',Problem:'A problem'};
+const star='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 6.500 7 .9-5.100 4.900 1.300 7L12 17.900 5.800 21.300l1.300-7L2 9.400l7-.9z"/></svg>';
+const noteForm=()=>`<h2>What do you think?</h2><form id="noteForm"><label for="n-kind">This is about<select id="n-kind">${Object.entries(ABOUTS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></label>
+  <fieldset class="stars"><legend>Your rating of the site, optional</legend>${[1,2,3,4,5].map(n=>`<label><input type="radio" name="n-stars" value="${n}" aria-label="${n} of 5 stars">${star}</label>`).join('')}</fieldset>
+  <label for="n-text">Your message<textarea id="n-text" rows="5" required minlength="3" maxlength="1000" placeholder="What you like, what is missing, what to add"></textarea></label>
+  ${user?`<p class="who">Sent as ${esc(user.username)}. Only the admins of this site can read this.</p>`:`${field('n-name','Your name, optional','autocomplete="nickname" maxlength="40"')}<p class="who">Only the admins of this site can read this.</p>`}<button class="btn">Send</button>${msg}</form>`;
+const noteTab=()=>{const n=(notes||[]).filter(x=>!x.done).length;return 'Feedback'+(n?` (${n})`:'')};
+const notesView=()=>{if(notes===null)return '<p>Loading the feedback.</p>';if(!notes.length)return '<p>No feedback yet. It shows here when someone uses the form on the site.</p>';
+  const rated=notes.filter(x=>x.stars),l=notes.filter(x=>!noteKind||x.kind===noteKind).sort((a,b)=>a.done-b.done);
+  return `${rated.length?`<p><b>${(rated.reduce((s,x)=>s+x.stars,0)/rated.length).toFixed(1)} of 5 stars</b> <span class="who">from ${num(rated.length)} ${rated.length===1?'rating':'ratings'}</span></p>`:''}<div class="tabs">${[['','All'],['Opinion','Opinions'],['Idea','Ideas'],['Problem','Problems']].map(([k,t])=>`<button class="tab" data-kind="${k}" aria-pressed="${k===noteKind}">${t} ${num(k?notes.filter(x=>x.kind===k).length:notes.length)}</button>`).join('')}</div>`
+  +(l.map(x=>`<div class="ask ${x.done?'done':''}"><div><b>${esc(x.name||'Visitor')}</b> <small>${x.user_id?'member, ':x.name?'visitor, ':''}${esc(x.kind.toLowerCase())}, ${clock(x.at)}${x.done?', done':''}</small></div>${x.stars?`<div role="img" aria-label="${x.stars} of 5 stars">${'★'.repeat(x.stars)+'☆'.repeat(5-x.stars)}</div>`:''}<p>${esc(x.message)}</p><div class="acts"><button class="link" data-do="doneNote" data-id="${esc(x.id)}">${x.done?'Mark as new':'Mark as done'}</button><button class="link" data-do="dropNote" data-id="${esc(x.id)}">Delete</button></div></div>`).join('')||'<p>Nothing of this kind yet.</p>')};
+const loadNotes=async()=>{let bad='';try{notes=await api.notes()}catch(e){bad=/feedback|schema cache/.test(e.message||'')?'Feedback is not installed yet. Run feedback.sql in Supabase.':e.message||'The feedback could not load.'}
+  const t=body.querySelector('[data-tab=feedback]');if(t)t.querySelector('span').textContent=noteTab();if($('notes'))$('notes').innerHTML=bad?`<p class="bad">${esc(bad)}</p>`:notesView()};
 const panels={
+  feedback:()=>`<div class="list">${msg}<div class="list" id="notes">${notesView()}</div></div>`,
   view:()=>`<div class="viewbar">${pick('Person',[['guest','Visitor'],['member','Member']],seeAs)}${pick('Screen',[['phone','Phone'],['computer','Computer']],screenAs)}<button class="link" data-do="again">Start again</button></div><div class="stage"><div><iframe id="userView" title="The site as other people see it" allow="autoplay; fullscreen"></iframe></div></div>`,
   collabs:()=>`<div class="list"><h3>Collab requests</h3>${msg}<div class="list" id="asks">${asksView()}</div></div>`,
-  admins:()=>`<form id="admin"><h3>Add an admin</h3><p>An admin can add, change and delete merch, clips, songs and links, see the stats and read collab requests. Only you can add or remove admins.</p>${field('a-mail','Email of their account on this site','type="email" autocomplete="off" required maxlength="254"')}<button class="btn">Add admin</button>${msg}</form><div class="list"><h3>Admins now</h3><ul class="rows" id="admins"><li>Loading the admins.</li></ul></div>`,
+  admins:()=>`<form id="admin"><h3>Add an admin</h3><p>An admin can add, change and delete merch, clips, songs and links, see the stats and read feedback and collab requests. Only you can add or remove admins.</p>${field('a-mail','Email of their account on this site','type="email" autocomplete="off" required maxlength="254"')}<button class="btn">Add admin</button>${msg}</form><div class="list"><h3>Admins now</h3><ul class="rows" id="admins"><li>Loading the admins.</li></ul></div>`,
   stats:()=>'<div id="stats"><p>Loading the statistics.</p></div>',
   songs:()=>`${songForm(songEd||{})}<div class="list"><h3>Songs in order</h3>${songsNow().map((s,i)=>`<div class="line clipline">${site.songPic(s)?`<img src="${esc(site.songPic(s))}" alt="">`:'<span class="noimg">No cover</span>'}<div><b>${esc(s.title)}</b><br>${esc(s.artist)}${site.yt(s.audio_path)?`${s.artist?', ':''}YouTube`:''}</div><div class="acts">${i?`<button class="link" data-do="upSong" data-id="${esc(s.id)}">Move up</button>`:''}<button class="link" data-do="editSong" data-id="${esc(s.id)}">Edit</button><button class="link" data-do="dropSong" data-id="${esc(s.id)}">Delete</button></div></div>`).join('')||'<p>No songs yet. Until you add one, visitors see that songs are on the way.</p>'}</div>`,
   clips:()=>`${clipForm(clipEd||{})}<div class="list"><h3>Clips in order</h3>${sorted().map((c,i)=>`<div class="line clipline">${c.poster_path?`<img src="${esc(site.media(c.poster_path))}" alt="">`:'<span class="noimg">No picture</span>'}<b>${esc(c.title)}</b><div class="acts">${i?`<button class="link" data-do="upClip" data-id="${esc(c.id)}">Move up</button>`:''}<button class="link" data-do="editClip" data-id="${esc(c.id)}">Edit</button><button class="link" data-do="dropClip" data-id="${esc(c.id)}">Delete</button></div></div>`).join('')||'<p>No clips. The section is hidden until you add one.</p>'}</div>`,
@@ -205,10 +226,10 @@ const panels={
   links:()=>`<form id="links-form"><h3>Channel links</h3>${site.data.links.map(l=>`<div class="two">${field('l-'+l.key,NAMES[l.key]+' link','type="url" required maxlength="300"',l.url)}${field('h-'+l.key,'Text shown','required maxlength="40"',l.handle)}</div>`).join('')}<button class="btn">Save links</button>${msg}</form>`,
   profile:()=>`<form id="rename"><h3>Your name</h3>${field('r-name','Username','required minlength="2" maxlength="24"',user.username)}<button class="btn">Save name</button>${msg}</form><form id="newPass"><h3>Change password</h3>${pw('n-pass','New password, 8 characters or more','new-password')}<button class="btn">Save password</button></form>`
 };
-const ICON={view:'M2 12s3.600-6.500 10-6.500S22 12 22 12s-3.600 6.500-10 6.500S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z',stats:'M4 20V11M10 20V4M16 20v-7M21 20H2',collabs:'M3 5h18v14H3zM3 6l9 7 9-7',products:'M8 3L3 6l2 5 2-1v11h10V10l2 1 2-5-5-3q-4 4-8 0z',clips:'M3 4h18v16H3zM10 8.500l6 3.500-6 3.500z',songs:'M9 18V5l11-2v13M9 18a3 3 0 11-3-3 3 3 0 013 3zM20 16a3 3 0 11-3-3 3 3 0 013 3z',links:'M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1',admins:'M12 2l8 3v6c0 6-4 9-8 11-4-2-8-5-8-11V5zM9 12l2 2 4-4',profile:'M12 12a4.500 4.500 0 100-9 4.500 4.500 0 000 9zM4 21c0-5 4-7 8-7s8 2 8 7'};
-const ABOUT={view:['User view','The site as other people see it. Your own account is left out, and nothing you do in it is sent or saved.'],stats:['Overview','Who is on the site and what they do. It updates by itself.'],collabs:['Collab requests','Sent from the form on the site. Only admins see them.'],products:['Merch','Every piece here shows on the site as soon as you save it.'],clips:['Clips','Visitors see them in this order.'],songs:['Songs','Visitors see them in this order.'],links:['Links','Used everywhere on the site, also for live status and chat.'],admins:['Admins','Who can open this admin site.'],profile:['Your account','Your name and password.']};
-const tabs=()=>({stats:'Overview',view:'User view',collabs:askTab(),products:'Merch',clips:'Clips',songs:'Songs',links:'Links',...(user.owner?{admins:'Admins'}:{}),profile:'Your account'});
-const load=()=>{if(tab==='view')showView();if(tab==='stats')loadStats();if(tab==='admins')loadAdmins();if(asks===null||tab==='collabs')loadAsks()};
+const ICON={feedback:'M3 4h18v13H11l-5 4v-4H3zM8 9h8M8 12.500h5',view:'M2 12s3.600-6.500 10-6.500S22 12 22 12s-3.600 6.500-10 6.500S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z',stats:'M4 20V11M10 20V4M16 20v-7M21 20H2',collabs:'M3 5h18v14H3zM3 6l9 7 9-7',products:'M8 3L3 6l2 5 2-1v11h10V10l2 1 2-5-5-3q-4 4-8 0z',clips:'M3 4h18v16H3zM10 8.500l6 3.500-6 3.500z',songs:'M9 18V5l11-2v13M9 18a3 3 0 11-3-3 3 3 0 013 3zM20 16a3 3 0 11-3-3 3 3 0 013 3z',links:'M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1',admins:'M12 2l8 3v6c0 6-4 9-8 11-4-2-8-5-8-11V5zM9 12l2 2 4-4',profile:'M12 12a4.500 4.500 0 100-9 4.500 4.500 0 000 9zM4 21c0-5 4-7 8-7s8 2 8 7'};
+const ABOUT={feedback:['Feedback','What users think, what is wrong and what they want added. Only admins see it.'],view:['User view','The site as other people see it. Your own account is left out, and nothing you do in it is sent or saved.'],stats:['Overview','Who is on the site and what they do. It updates by itself.'],collabs:['Collab requests','Sent from the form on the site. Only admins see them.'],products:['Merch','Every piece here shows on the site as soon as you save it.'],clips:['Clips','Visitors see them in this order.'],songs:['Songs','Visitors see them in this order.'],links:['Links','Used everywhere on the site, also for live status and chat.'],admins:['Admins','Who can open this admin site.'],profile:['Your account','Your name and password.']};
+const tabs=()=>({stats:'Overview',view:'User view',feedback:noteTab(),collabs:askTab(),products:'Merch',clips:'Clips',songs:'Songs',links:'Links',...(user.owner?{admins:'Admins'}:{}),profile:'Your account'});
+const load=()=>{if(tab==='view')showView();if(tab==='stats')loadStats();if(tab==='admins')loadAdmins();if(asks===null||tab==='collabs')loadAsks();if(notes===null||tab==='feedback')loadNotes()};
 let seeAs='guest',screenAs=innerWidth<861?'phone':'computer';
 const SCREEN={phone:[390,780],computer:[1280,800]};
 // The frame keeps the real size of the screen it stands for and is scaled down to fit
@@ -266,6 +287,9 @@ const submit={
     if(!row.title){$('s-title').focus();throw Error('Give the song a title.')}if(link&&!f&&link!==was){row.audio_path=link;row.duration=0}if(!old)row.position=Math.max(0,...site.data.songs.map(s=>s.position))+1;
     if(f){say('Reading the song.');row.duration=await songLength(f)}if(f||pic)say('Uploading. Keep this page open.');
     await api.saveSong(old?.id,row,f,pic,old);songEd=null;await api.refresh();draw();say(old?'Changes saved.':'Song added. It is on the site now.')},
+  async noteForm(){
+    const r={what:$('n-kind').value,body:v('n-text'),rating:+body.querySelector('[name=n-stars]:checked')?.value||null,who:$('n-name')?v('n-name'):''};if(r.body.length<3)throw Error('Write your message.');
+    await api.sendNote(r);body.innerHTML='<h2>Thank you</h2><p>Your message is with the admins of the site.</p><p><button type="button" class="btn" data-do="skip">Back to the site</button></p>';notes=null},
   async collabForm(){
     const r={who:v('k-name'),what:$('k-kind').value,reach:v('k-contact'),body:v('k-text')};if(r.who.length<2)throw Error('Write your name.');if(r.reach.length<3)throw Error('Write an email or a social account.');if(r.body.length<10)throw Error('Say a bit more about your idea.');
     await api.sendCollab(r);body.innerHTML='<h2>Request sent</h2><p>Thanks. If it fits, the answer comes on the contact you gave.</p><p><button type="button" class="btn" data-do="skip">Back to the site</button></p>';asks=null},
@@ -278,7 +302,8 @@ const submit={
 const enter=async fresh=>{user=await api.me();if(!page&&fresh&&user?.admin&&!recovering&&live)return toAdmin();if(page&&user?.admin){await site.refresh();tab=location.hash.slice(1)}editing=clipEd=songEd=null;draw()};
 body.addEventListener('submit',async e=>{e.preventDefault();hide();const b=e.target.querySelector('.btn');if(b.disabled)return;b.disabled=true;say('One moment.');try{try{await (ready??=api.boot())}catch(x){ready=null;throw x}await submit[e.target.id]()}catch(x){say(x.message||'Something went wrong. Try again.',true)}finally{b.disabled=false}});
 body.addEventListener('click',async e=>{
-  const b=e.target.closest('button');if(!b)return;const {view:w,tab:t,do:d,id,range:days,see,screen:size}=b.dataset;
+  const b=e.target.closest('button');if(!b)return;const {view:w,tab:t,do:d,id,range:days,see,screen:size,kind}=b.dataset;
+  if(kind!==undefined){noteKind=kind;$('notes').innerHTML=notesView();body.querySelector(`[data-kind="${kind}"]`)?.focus();return}
   if(see||size){b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));if(see){seeAs=see;showView()}else{screenAs=size;fitView()}return}
   if(d==='again'){showView();return}
   if(days){range=+days;$('stats').querySelectorAll('[data-range]').forEach(x=>x.setAttribute('aria-pressed',x===b));loadStats();return}
@@ -309,7 +334,11 @@ body.addEventListener('click',async e=>{
   else if(d==='dropAsk'){
     if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Delete for good?';return}
     b.disabled=true;try{await api.dropCollab(id);await loadAsks();say('Request deleted.')}catch(x){b.disabled=false;say(x.message,true)}}
-  else if(d==='out'){try{await api.signOut();user=asks=null;view='in';draw()}catch(x){say(x.message,true)}}
+  else if(d==='doneNote'){b.disabled=true;try{await api.doneNote(id,!notes.find(x=>x.id===id).done);await loadNotes()}catch(x){b.disabled=false;say(x.message,true)}}
+  else if(d==='dropNote'){
+    if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Delete for good?';return}
+    b.disabled=true;try{await api.dropNote(id);await loadNotes();say('Feedback deleted.')}catch(x){b.disabled=false;say(x.message,true)}}
+  else if(d==='out'){try{await api.signOut();user=asks=notes=null;view='in';draw()}catch(x){say(x.message,true)}}
 });
 // The eye shows the password only while it is held down, by finger, mouse or keyboard
 const hide=()=>body.querySelectorAll('.pass').forEach(p=>{p.querySelector('input').type='password';p.classList.remove('seen')}),show=b=>{b.parentNode.querySelector('input').type='text';b.parentNode.classList.add('seen')},eye=e=>e.target.closest('.eye');
@@ -321,6 +350,7 @@ let ready;const start=()=>ready??=api.boot().then(enter).catch(e=>{ready=null;dl
 if(page){start();addEventListener('popstate',()=>{if(user?.admin){tab=location.hash.slice(1);editing=clipEd=songEd=null;draw()}})}else{
 $('accX').onclick=()=>dlg.close();
 $('accBtn').onclick=()=>{doneAsking();const go=()=>{if(user?.admin&&!recovering){toAdmin();return true}};if(go())return;if(!ready)body.innerHTML='<p>One moment.</p>';open();start().then(go)};
+$('noteBtn').onclick=()=>{asking=true;body.innerHTML=noteForm();open()};
 $('collabBtn').onclick=()=>{asking=true;body.innerHTML=collabForm();open()};
 const doneAsking=()=>{if(asking){asking=false;if(ready)draw()}};dlg.addEventListener('close',()=>{if(!dlg.open)doneAsking()});
 // Returning members and email links load straight away
