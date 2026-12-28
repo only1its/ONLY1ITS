@@ -274,10 +274,12 @@ addEventListener('click',e=>{const a=e.target.closest?.('[data-link]');if(a)trac
 $('logo').onclick=()=>{track('logo');const l=$('logo'),r=l.getBoundingClientRect();l.classList.remove('hit');void l.offsetWidth;l.classList.add('hit');burst(r.left+r.width/2,r.top+r.height/2,260,34);if(!voice.src)voice.src=MEDIA+'videos/say.mp3';voice.currentTime=0;voice.play().then(()=>duck(3)).catch(()=>{})};
 
 // ----- Live status. null = could not be checked
-const show=(id,on,game)=>{const p=$(id);p.classList.toggle('on',on===true);p.querySelector('.st').textContent=on==null?'Check the channel':on?'Live now':'Offline';p.querySelector('.game').textContent=on&&game?'Playing '+game:'';p.querySelector('u').textContent=on?'Watch now':'Open channel'};
+const show=(id,on,game)=>{const p=$(id);p.classList.toggle('on',on===true);p.querySelector('.st').textContent=on==null?'Check the channel':on?'Live now':'Offline';p.querySelector('.game').textContent=on&&game?(/^just chatting$/i.test(game)?'':'Playing ')+game:'';p.querySelector('u').textContent=on?'Watch now':'Open channel'};
 const ask=u=>fetch(u,{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r});
 const check=()=>{
-  ask('https://decapi.me/twitch/uptime/'+nick('twitch')).then(r=>r.text()).then(t=>show('twitch',/^\d+ (second|minute|hour|day|week)/.test(t.trim())?true:/offline/i.test(t)?false:null)).catch(()=>show('twitch',null));
+  ask('https://decapi.me/twitch/uptime/'+nick('twitch')).then(r=>r.text()).then(async t=>{const on=/^\d+ (second|minute|hour|day|week)/.test(t.trim())?true:/offline/i.test(t)?false:null;
+    // The service answers problems as plain text too: those are not a category
+    const game=on?await ask('https://decapi.me/twitch/game/'+nick('twitch')).then(r=>r.text()).then(g=>/^\[|^error|user not found|<|\n./i.test(g=g.trim())||g.length>80?'':g).catch(()=>''):'';show('twitch',on,game)}).catch(()=>show('twitch',null));
   ask('https://kick.com/api/v2/channels/'+nick('kick')).then(r=>r.json()).then(d=>show('kick',!!d.livestream?.is_live,d.livestream?.categories?.[0]?.name)).catch(()=>show('kick',null))};
 const watch=()=>{if(framed){show('kick',null);show('twitch',null)}else{check();setInterval(()=>document.hidden||check(),60000)}};
 
