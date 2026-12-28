@@ -1,0 +1,14 @@
+# ONLY1ITS
+
+> Official website of Only1its, a Moroccan streamer, live on Kick and Twitch.
+
+The site shows whether a stream is live and has clips, songs, three quick browser games, the live chat, merch, member accounts and a collab request form.
+
+## Official links
+
+- [Website](https://only1its.com/)
+- [Kick](https://kick.com/only1its)
+- [Twitch](https://www.twitch.tv/only1its)
+- [TikTok](https://www.tiktok.com/@only1its)
+- [Instagram](https://www.instagram.com/only1its/)
+- [Discord](https://discord.gg/ec4BXg7svA)
