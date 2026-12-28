@@ -23,7 +23,8 @@ const real={
   async me(){
     const {data:{session},error}=await sb.auth.getSession();if(!session){if(error&&kept())throw error;return null}const u=session.user;
     const [p,a]=await Promise.all([sb.from('profiles').select('username').eq('id',u.id).maybeSingle(),sb.from('admins').select('*').eq('user_id',u.id).maybeSingle()]);
-    return {id:u.id,email:u.email,username:ok(p)?.username||'viewer',admin:!!ok(a),owner:!!a.data?.owner}},
+    if(!ok(p)&&!ok(a)){await sb.auth.signOut({scope:'local'});return null} // the account was deleted
+    return {id:u.id,email:u.email,username:p.data?.username||'viewer',admin:!!ok(a),owner:!!a.data?.owner}},
   async signUp(email,password,username){return !!ok(await sb.auth.signUp({email,password,options:{data:{username},emailRedirectTo:here()}})).session},
   async signIn(email,password){ok(await sb.auth.signInWithPassword({email,password}))},
   async signOut(){ok(await sb.auth.signOut({scope:'local'}))},
@@ -59,6 +60,7 @@ const real={
   async stats(days){return ok(await sb.rpc('admin_stats',{days}))},
   async admins(){return ok(await sb.rpc('admin_list'))},
   async people(){return ok(await sb.rpc('admin_members'))},
+  async dropMember(who){ok(await sb.rpc('member_delete',{who}))},
   async addAdmin(mail){ok(await sb.rpc('admin_add',{mail}))},
   async dropAdmin(who){ok(await sb.rpc('admin_remove',{who}))},
   async sendNote(r){ok(await sb.rpc('feedback_send',r))},
@@ -96,7 +98,7 @@ const demo={
     const count=l=>Object.values(l.reduce((o,e)=>{const k=e.kind+e.detail;(o[k]??={...e,n:0}).n++;return o},{})).sort((a,b)=>b.n-a.n),h=new Date().getHours(),d=new Date(),day=[d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-');
     return {online_total:1,online:[{name:mem?.username,tag:VID.slice(0,4),device,section:site.place(),since:opened}],visitors:1,visits:1,actions:seenHere.filter(e=>!/visit|section/.test(e.kind)).length,accounts:0,
       series:Array.from({length:24},(_,i)=>({t:`${day}T${String(i).padStart(2,'0')}:00`,n:i===h?1:0})),top:count(seenHere.filter(e=>/clip|song|merch|order|link/.test(e.kind))).slice(0,8),sources:[{name:source,n:1}],feed:[...seenHere].reverse().slice(0,60),members_total:0,members:[]}},
-  async admins(){return team},async people(){return {total:0,members:[]}},
+  async admins(){return team},async people(){return {total:0,members:[]}},async dropMember(){},
   async addAdmin(email){if(team.some(a=>a.email===email))throw Error('This person is already an admin.');team=[...team,{id:crypto.randomUUID(),email,username:email.split('@')[0],owner:false}]},
   async dropAdmin(id){team=team.filter(a=>a.id!==id)},
   async sendNote(r){box=[{id:crypto.randomUUID(),at:new Date().toISOString(),user_id:mem?'1':null,name:mem?.username||r.who,kind:r.what,stars:r.rating,message:r.body,done:false},...box]},async notes(){return box},
@@ -218,8 +220,8 @@ const loadNotes=async()=>{let bad='';try{notes=await api.notes()}catch(e){bad=/f
 // ----- Members: names and emails, only for admins
 const MAIL=/^[^\s@<>"?&]+@[^\s@<>"?&]+\.[a-z]{2,}$/i;
 const peopleRows=()=>{const s=find.toLowerCase(),l=people.members.filter(x=>[x.name,x.email].some(t=>t.toLowerCase().includes(s)));
-  return rows(l.slice(0,200),x=>`<li><span><b>${esc(x.name)}</b>${x.admin?' <small class="who">admin</small>':''}<br>${MAIL.test(x.email)?`<a href="mailto:${esc(x.email)}">${esc(x.email)}</a>`:esc(x.email)}${x.confirmed?'':' <small class="who">not confirmed</small>'}</span><span class="right">joined ${clock(x.joined)}${x.seen?'<br>seen '+clock(x.seen):''}</span></li>`,find?'Nobody matches this search.':'No accounts yet.')+(l.length>200?`<p class="who">Showing 200 of ${num(l.length)}. Search to find the others.</p>`:'')};
-const peopleView=()=>people===null?'<p>Loading the members.</p>':`<div class="list">${field('m-find','Search by name or email','type="search" autocomplete="off"',find)}<h3>Members <small class="who">${num(people.total)} in total</small></h3><div id="found">${peopleRows()}</div></div>`;
+  return rows(l.slice(0,200),x=>`<li><span><b>${esc(x.name)}</b>${x.admin?' <small class="who">admin</small>':''}<br>${MAIL.test(x.email)?`<a href="mailto:${esc(x.email)}">${esc(x.email)}</a>`:esc(x.email)}${x.confirmed?'':' <small class="who">not confirmed</small>'}</span><span class="right">joined ${clock(x.joined)}${x.seen?'<br>seen '+clock(x.seen):''}${user.owner&&x.id&&!x.admin?`<br><button class="link" data-do="dropMember" data-id="${esc(x.id)}" aria-label="Delete the account ${esc(x.email)}">Delete account</button>`:''}</span></li>`,find?'Nobody matches this search.':'No accounts yet.')+(l.length>200?`<p class="who">Showing 200 of ${num(l.length)}. Search to find the others.</p>`:'')};
+const peopleView=()=>people===null?'<p>Loading the members.</p>':`<div class="list">${msg}${field('m-find','Search by name or email','type="search" autocomplete="off"',find)}<h3>Members <small class="who">${num(people.total)} in total</small></h3><div id="found">${peopleRows()}</div></div>`;
 const loadPeople=async()=>{let bad='';try{people=await api.people()}catch(e){bad=/admin_members|schema cache/.test(e.message||'')?'The members page is not installed yet. Run members.sql in Supabase.':e.message||'The members could not load.'}
   const p=body.querySelector('.p-members');if(p&&document.activeElement?.id!=='m-find')p.innerHTML=bad?`<p class="bad">${esc(bad)}</p>`:peopleView()};
 body.addEventListener('input',e=>{if(e.target.id==='m-find'){find=e.target.value.trim();$('found').innerHTML=peopleRows()}});
@@ -228,7 +230,7 @@ const panels={
   feedback:()=>`<div class="list">${msg}<div class="list" id="notes">${notesView()}</div></div>`,
   view:()=>`<div class="viewbar">${pick('Person',[['guest','Visitor'],['member','Member']],seeAs)}${pick('Screen',[['phone','Phone'],['computer','Computer']],screenAs)}<button class="link" data-do="again">Start again</button></div><div class="stage"><div><iframe id="userView" title="The site as other people see it" allow="autoplay; fullscreen"></iframe></div></div>`,
   collabs:()=>`<div class="list"><h3>Collab requests</h3>${msg}<div class="list" id="asks">${asksView()}</div></div>`,
-  admins:()=>`<form id="admin"><h3>Add an admin</h3><p>An admin can add, change and delete merch, clips, songs and links, see the stats and the members with their email, and read feedback and collab requests. Only you can add or remove admins.</p>${field('a-mail','Email of their account on this site','type="email" autocomplete="off" required maxlength="254"')}<button class="btn">Add admin</button>${msg}</form><div class="list"><h3>Admins now</h3><ul class="rows" id="admins"><li>Loading the admins.</li></ul></div>`,
+  admins:()=>`<form id="admin"><h3>Add an admin</h3><p>An admin can add, change and delete merch, clips, songs and links, see the stats and the members with their email, and read feedback and collab requests. Only you can add or remove admins and delete accounts.</p>${field('a-mail','Email of their account on this site','type="email" autocomplete="off" required maxlength="254"')}<button class="btn">Add admin</button>${msg}</form><div class="list"><h3>Admins now</h3><ul class="rows" id="admins"><li>Loading the admins.</li></ul></div>`,
   stats:()=>'<div id="stats"><p>Loading the statistics.</p></div>',
   songs:()=>`${songForm(songEd||{})}<div class="list"><h3>Songs in order</h3>${songsNow().map((s,i)=>`<div class="line clipline">${site.songPic(s)?`<img src="${esc(site.songPic(s))}" alt="">`:'<span class="noimg">No cover</span>'}<div><b>${esc(s.title)}</b><br>${esc(s.artist)}${site.yt(s.audio_path)?`${s.artist?', ':''}YouTube`:''}</div><div class="acts">${i?`<button class="link" data-do="upSong" data-id="${esc(s.id)}">Move up</button>`:''}<button class="link" data-do="editSong" data-id="${esc(s.id)}">Edit</button><button class="link" data-do="dropSong" data-id="${esc(s.id)}">Delete</button></div></div>`).join('')||'<p>No songs yet. Until you add one, visitors see that songs are on the way.</p>'}</div>`,
   clips:()=>`${clipForm(clipEd||{})}<div class="list"><h3>Clips in order</h3>${sorted().map((c,i)=>`<div class="line clipline">${c.poster_path?`<img src="${esc(site.media(c.poster_path))}" alt="">`:'<span class="noimg">No picture</span>'}<b>${esc(c.title)}</b><div class="acts">${i?`<button class="link" data-do="upClip" data-id="${esc(c.id)}">Move up</button>`:''}<button class="link" data-do="editClip" data-id="${esc(c.id)}">Edit</button><button class="link" data-do="dropClip" data-id="${esc(c.id)}">Delete</button></div></div>`).join('')||'<p>No clips. The section is hidden until you add one.</p>'}</div>`,
@@ -347,6 +349,9 @@ body.addEventListener('click',async e=>{
   else if(d==='dropAdmin'){
     if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Remove this admin?';return}
     b.disabled=true;try{await api.dropAdmin(id);await loadAdmins();say('Admin removed.')}catch(x){b.disabled=false;say(x.message,true)}}
+  else if(d==='dropMember'){
+    if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Delete for good?';b.removeAttribute('aria-label');return}
+    const x=people.members.find(m=>m.id===id);b.disabled=true;try{await api.dropMember(id);people.members=people.members.filter(m=>m.id!==id);people.total--;const p=body.querySelector('.p-members');if(p)p.innerHTML=peopleView();say('The account '+x.email+' is deleted.')}catch(e){b.disabled=false;say(/member_delete|schema cache/.test(e.message||'')?'Deleting is not installed yet. Run delete-account.sql in Supabase.':e.message,true)}}
   else if(d==='doneAsk'){b.disabled=true;try{await api.doneCollab(id,!asks.find(x=>x.id===id).done);await loadAsks()}catch(x){b.disabled=false;say(x.message,true)}}
   else if(d==='dropAsk'){
     if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Delete for good?';return}
