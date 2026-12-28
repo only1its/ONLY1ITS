@@ -9,14 +9,15 @@ const ok=({data,error})=>{if(error)throw error;return data};
 let sb,user=null,view='in',tab='stats',range=1,editing=null,clipEd=null,songEd=null,recovering=false,asks=null,asking=false;
 
 // ----- Supabase
+const kept=()=>{try{return Object.keys(localStorage).some(k=>/^sb-.*-auth-token$/.test(k))}catch{return false}}; // this browser remembers a member
 const real={
-  async boot(){
+  async boot(){if(sb)return;
     if(!window.supabase)await new Promise((y,n)=>{const s=document.createElement('script');s.src=LIB;s.integrity=SRI;s.crossOrigin='anonymous';s.onload=y;s.onerror=()=>n(Error('Accounts could not load. Check your connection and try again.'));document.head.append(s)});
     sb=supabase.createClient(cfg.url,cfg.key);
     sb.auth.onAuthStateChange(e=>{if(e==='PASSWORD_RECOVERY'){recovering=true;setTimeout(()=>api.me().then(u=>{user=u;draw();open()}),0)}});
   },
   async me(){
-    const {data:{session}}=await sb.auth.getSession();if(!session)return null;const u=session.user;
+    const {data:{session},error}=await sb.auth.getSession();if(!session){if(error&&kept())throw error;return null}const u=session.user;
     const [p,a]=await Promise.all([sb.from('profiles').select('username').eq('id',u.id).maybeSingle(),sb.from('admins').select('*').eq('user_id',u.id).maybeSingle()]);
     return {id:u.id,email:u.email,username:ok(p)?.username||'viewer',admin:!!ok(a),owner:!!a.data?.owner}},
   async signUp(email,password,username){return !!ok(await sb.auth.signUp({email,password,options:{data:{username},emailRedirectTo:here()}})).session},
@@ -110,7 +111,7 @@ const ping=()=>{if(live&&!document.hidden)record('ping')};
 
 // ----- Views
 const field=(id,label,attrs='',v='')=>`<label for="${id}">${label}<input id="${id}" value="${esc(v)}" ${attrs}></label>`;
-const pw=(id,label,auto)=>field(id,label,`type="password" autocomplete="${auto}" required minlength="8"`);
+const pw=(id,label,auto)=>`<div class="pass">${field(id,label,`type="password" autocomplete="${auto}" required minlength="8"`)}<button type="button" class="eye" aria-label="Hold to show the password" title="Hold to show"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.600-6.500 10-6.500S22 12 22 12s-3.600 6.500-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>`;
 const mail=v=>field('f-email','Email','type="email" autocomplete="email" required',v);
 const msg='<p id="msg" role="status"></p>';
 const demoNote=live?'':'<div class="note"><b>Demo mode.</b> Nothing is saved, so use made-up details. <button type="button" class="link" data-do="demoAdmin">Open the admin panel</button></div>';
@@ -248,7 +249,7 @@ const submit={
     await api.refresh();draw();say('Links saved. They are live on the site.')}
 };
 const enter=async()=>{user=await api.me();tab=user?.admin?'stats':'profile';editing=clipEd=songEd=null;draw()};
-body.addEventListener('submit',async e=>{e.preventDefault();const b=e.target.querySelector('.btn');if(b.disabled)return;b.disabled=true;say('One moment.');try{try{await (ready??=api.boot())}catch(x){ready=null;throw x}await submit[e.target.id]()}catch(x){say(x.message||'Something went wrong. Try again.',true)}finally{b.disabled=false}});
+body.addEventListener('submit',async e=>{e.preventDefault();hide();const b=e.target.querySelector('.btn');if(b.disabled)return;b.disabled=true;say('One moment.');try{try{await (ready??=api.boot())}catch(x){ready=null;throw x}await submit[e.target.id]()}catch(x){say(x.message||'Something went wrong. Try again.',true)}finally{b.disabled=false}});
 body.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;const {view:w,tab:t,do:d,id,range:days}=b.dataset;
   if(days){range=+days;$('stats').querySelectorAll('[data-range]').forEach(x=>x.setAttribute('aria-pressed',x===b));loadStats();return}
@@ -279,20 +280,29 @@ body.addEventListener('click',async e=>{
     b.disabled=true;try{await api.dropCollab(id);await loadAsks();say('Request deleted.')}catch(x){b.disabled=false;say(x.message,true)}}
   else if(d==='out'){try{await api.signOut();user=asks=null;view='in';draw()}catch(x){say(x.message,true)}}
 });
+// The eye shows the password only while it is held down, by finger, mouse or keyboard
+const hide=()=>body.querySelectorAll('.pass').forEach(p=>{p.querySelector('input').type='password';p.classList.remove('seen')}),show=b=>{b.parentNode.querySelector('input').type='text';b.parentNode.classList.add('seen')},eye=e=>e.target.closest('.eye');
+body.addEventListener('pointerdown',e=>{const b=eye(e);if(b&&e.button===0){try{b.setPointerCapture(e.pointerId)}catch{}show(b)}});
+body.addEventListener('mousedown',e=>{if(eye(e))e.preventDefault()});body.addEventListener('contextmenu',e=>{if(eye(e))e.preventDefault()});
+body.addEventListener('keydown',e=>{const b=eye(e);if(b&&(e.key===' '||e.key==='Enter')){e.preventDefault();show(b)}});body.addEventListener('focusout',e=>{if(eye(e))hide()});
+for(const t of ['pointerup','pointercancel','keyup','blur'])addEventListener(t,hide);dlg.addEventListener('close',hide);
 $('accX').onclick=()=>dlg.close();
 let ready;const start=()=>ready??=api.boot().then(enter).catch(e=>{ready=null;body.innerHTML='<h2>Accounts</h2><p></p>';body.querySelector('p').textContent=e.message});
 $('accBtn').onclick=()=>{doneAsking();if(!ready)body.innerHTML='<p>One moment.</p>';open();start()};
 $('collabBtn').onclick=()=>{asking=true;body.innerHTML=collabForm();open()};
 const doneAsking=()=>{if(asking){asking=false;if(ready)draw()}};dlg.addEventListener('close',()=>{if(!dlg.open)doneAsking()});
 // Returning members and email links load straight away
-let known=false;try{known=Object.keys(localStorage).some(k=>/^sb-.*-auth-token$/.test(k))}catch{}
+const known=kept();
 const ident=live&&(known||/access_token|error_description/.test(location.hash))?start():Promise.resolve();
 // Counting starts once we know if this is a member
 ident.then(()=>record('visit'));
+// A member whose connection drops is still a member: try again quietly, no sign-in window
+const again=n=>{if(user||ready)return;ready=api.boot().then(enter).catch(()=>{ready=null;if(n<6)setTimeout(again,3000*2**n,n+1)})};
+ident.then(()=>{if(live&&known&&!user&&!ready){setTimeout(again,2000,0);addEventListener('online',()=>again(0))}});
 // Visitors without an account get the sign-in window on arrival, once per browser session
 ident.then(()=>{
   let asked=false;try{asked=sessionStorage.getItem('o1-asked');sessionStorage.setItem('o1-asked','1')}catch{}
-  if(asked||user||recovering||dlg.open||$('accBtn').hidden||/access_token|error_description/.test(location.hash))return;
+  if(asked||user||known&&kept()||recovering||dlg.open||$('accBtn').hidden||/access_token|error_description/.test(location.hash))return;
   view='in';draw();open();
   ready??=api.boot().then(async()=>{if(await api.me())await enter()}).catch(e=>{ready=null;say(e.message,true)})});
 addEventListener('o1',e=>ident.then(()=>record(...e.detail)));
