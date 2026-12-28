@@ -1,6 +1,8 @@
 // Accounts and admin panel. Data comes from Supabase, or from memory in demo mode.
 {
-const {site,SITE_CONFIG:cfg}=window,live=!!(cfg.url&&cfg.key),$=i=>document.getElementById(i),dlg=$('acc'),body=$('accBody');
+const {site,SITE_CONFIG:cfg}=window,live=!!(cfg.url&&cfg.key),$=i=>document.getElementById(i),page=!!window.ADMIN_PAGE,dlg=page?Object.assign($('acc'),{open:true,showModal(){},close(){}}):$('acc'),body=$('accBody');
+// admin.html is the admins' own site. It shares this file, the public page only sends admins there
+const toAdmin=()=>{location.href='admin.html'};
 const LIB='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js',SRI='sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ';
 const STATUS={soon:'Coming soon',available:'Available',sold_out:'Sold out'},NAMES={kick:'Kick',twitch:'Twitch',discord:'Discord',instagram:'Instagram',tiktok:'TikTok'};
 const SONG={'audio/mpeg':'mp3','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/ogg':'ogg','image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
@@ -65,7 +67,7 @@ const real={
 // Files next to the site (videos/...) stay, only uploads are removed
 const clean=async c=>{const f=[c.video_path,c.poster_path].filter(p=>p&&!p.startsWith('videos/'));if(f.length)await sb.storage.from('clips').remove(f)};
 const wipe=async l=>{const f=l.filter(p=>p&&!/^(songs\/|https:)/.test(p));if(f.length)await sb.storage.from('songs').remove(f)};
-const here=()=>location.origin+location.pathname;
+const here=()=>page?new URL('./',location.href).href:location.origin+location.pathname;
 
 // ----- Demo: lives in memory until the page reloads
 let mem=null,inbox=[],team=[{id:'1',email:'admin@example.com',username:'Demo admin',owner:true}];const seenHere=[],opened=new Date().toISOString();
@@ -102,7 +104,7 @@ if(!/^[0-9a-f-]{36}$/.test(VID||'')){VID=crypto.randomUUID();try{localStorage.se
 const device=/iPad|Tablet/i.test(navigator.userAgent)?'Tablet':/Mobi|Android/i.test(navigator.userAgent)?'Phone':'Computer';
 let source='Direct';try{const from=new URL(document.referrer).hostname.replace(/^www\./,'');if(from!==location.hostname.replace(/^www\./,''))source=from}catch{}
 const last={};
-const record=async(k,d='')=>{
+const record=async(k,d='')=>{if(page)return;
   if(k!=='ping'){const key=k+d,t=Date.now();if(t-(last[key]||0)<5000)return;last[key]=t} // double taps count once
   if(!live){if(k!=='ping')seenHere.push({at:new Date().toISOString(),name:mem?.username,tag:VID.slice(0,4),kind:k,detail:k==='visit'?source:d});return}
   try{const s=sb&&(await sb.auth.getSession()).data.session;
@@ -189,7 +191,7 @@ const collabForm=()=>`<h2>Want to collab?</h2><form id="collabForm">${field('k-n
 const fresh=()=>(asks||[]).filter(x=>!x.done).length,askTab=()=>'Collabs'+(fresh()?` (${fresh()})`:'');
 const asksView=()=>asks===null?'<p>Loading the requests.</p>':[...asks].sort((a,b)=>a.done-b.done).map(x=>`<div class="ask ${x.done?'done':''}"><div><b>${esc(x.name)}</b> <small>${esc(x.kind)}, ${clock(x.at)}${x.done?', done':''}</small></div><p>${esc(x.message)}</p><div>Answer on: ${/^[^\s@<>"?&]+@[^\s@<>"?&]+\.[a-z]{2,}$/i.test(x.contact)?`<a href="mailto:${esc(x.contact)}">${esc(x.contact)}</a>`:`<b>${esc(x.contact)}</b>`}</div><div class="acts"><button class="link" data-do="doneAsk" data-id="${esc(x.id)}">${x.done?'Mark as new':'Mark as done'}</button><button class="link" data-do="dropAsk" data-id="${esc(x.id)}">Delete</button></div></div>`).join('')||'<p>No requests yet. They show here when someone uses the collab form.</p>';
 const loadAsks=async()=>{let bad='';try{asks=await api.collabs()}catch(e){bad=/collabs|schema cache/.test(e.message||'')?'The collab requests are not installed yet. Run collabs.sql in Supabase.':e.message||'The requests could not load.'}
-  const t=body.querySelector('[data-tab=collabs]');if(t)t.textContent=askTab();if($('asks')){if(bad)$('asks').innerHTML=`<p class="bad">${esc(bad)}</p>`;else $('asks').innerHTML=asksView()}};
+  const t=body.querySelector('[data-tab=collabs]');if(t)t.querySelector('span').textContent=askTab();if($('asks')){if(bad)$('asks').innerHTML=`<p class="bad">${esc(bad)}</p>`;else $('asks').innerHTML=asksView()}};
 const panels={
   collabs:()=>`<div class="list"><h3>Collab requests</h3>${msg}<div class="list" id="asks">${asksView()}</div></div>`,
   admins:()=>`<form id="admin"><h3>Add an admin</h3><p>An admin can add, change and delete merch, clips, songs and links, see the stats and read collab requests. Only you can add or remove admins.</p>${field('a-mail','Email of their account on this site','type="email" autocomplete="off" required maxlength="254"')}<button class="btn">Add admin</button>${msg}</form><div class="list"><h3>Admins now</h3><ul class="rows" id="admins"><li>Loading the admins.</li></ul></div>`,
@@ -200,13 +202,28 @@ const panels={
   links:()=>`<form id="links-form"><h3>Channel links</h3>${site.data.links.map(l=>`<div class="two">${field('l-'+l.key,NAMES[l.key]+' link','type="url" required maxlength="300"',l.url)}${field('h-'+l.key,'Text shown','required maxlength="40"',l.handle)}</div>`).join('')}<button class="btn">Save links</button>${msg}</form>`,
   profile:()=>`<form id="rename"><h3>Your name</h3>${field('r-name','Username','required minlength="2" maxlength="24"',user.username)}<button class="btn">Save name</button>${msg}</form><form id="newPass"><h3>Change password</h3>${pw('n-pass','New password, 8 characters or more','new-password')}<button class="btn">Save password</button></form>`
 };
+const ICON={stats:'M4 20V11M10 20V4M16 20v-7M21 20H2',collabs:'M3 5h18v14H3zM3 6l9 7 9-7',products:'M8 3L3 6l2 5 2-1v11h10V10l2 1 2-5-5-3q-4 4-8 0z',clips:'M3 4h18v16H3zM10 8.500l6 3.500-6 3.500z',songs:'M9 18V5l11-2v13M9 18a3 3 0 11-3-3 3 3 0 013 3zM20 16a3 3 0 11-3-3 3 3 0 013 3z',links:'M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1',admins:'M12 2l8 3v6c0 6-4 9-8 11-4-2-8-5-8-11V5zM9 12l2 2 4-4',profile:'M12 12a4.500 4.500 0 100-9 4.500 4.500 0 000 9zM4 21c0-5 4-7 8-7s8 2 8 7'};
+const ABOUT={stats:['Overview','Who is on the site and what they do. It updates by itself.'],collabs:['Collab requests','Sent from the form on the site. Only admins see them.'],products:['Merch','Every piece here shows on the site as soon as you save it.'],clips:['Clips','Visitors see them in this order.'],songs:['Songs','Visitors see them in this order.'],links:['Links','Used everywhere on the site, also for live status and chat.'],admins:['Admins','Who can open this admin site.'],profile:['Your account','Your name and password.']};
+const tabs=()=>({stats:'Overview',collabs:askTab(),products:'Merch',clips:'Clips',songs:'Songs',links:'Links',...(user.owner?{admins:'Admins'}:{}),profile:'Your account'});
+const load=()=>{if(tab==='stats')loadStats();if(tab==='admins')loadAdmins();if(asks===null||tab==='collabs')loadAsks()};
+const brand='<a class="mark" href="./">ONLY<i>1</i>ITS</a>';
+// The admin site: sign-in first, then a menu and one section at a time
+const drawPage=()=>{
+  dlg.classList.toggle('gate',!user?.admin);
+  if(!user){if(view==='up')view='in';body.innerHTML=brand+demoNote+(view==='lost'?guest.lost():`<h2>Admin sign-in</h2><form id="signIn">${mail()}${pw('f-pass','Password','current-password')}<button class="btn">Sign in</button>${msg}</form><p><button class="link" data-view="lost">Forgot password</button> <a class="link" href="./">Back to the site</a></p>`);return}
+  if(!user.admin){body.innerHTML=brand+`<h2>This account is not an admin</h2><p>You are signed in as ${esc(user.email)}. The owner of the site can make this account an admin.</p><div class="acts"><a class="btn" href="./">Go to the site</a><button class="link" data-do="out">Sign out</button></div>${msg}`;return}
+  const t=tabs(),nav=body.querySelector('nav')?.scrollLeft||0;if(!t[tab])tab='stats';
+  body.innerHTML=`<aside><a class="mark" href="./">ONLY<i>1</i>ITS<small>Admin</small></a><nav aria-label="Admin sections">${Object.entries(t).map(([k,v])=>`<button data-tab="${k}" aria-pressed="${k===tab}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg><span>${v}</span></button>`).join('')}</nav><div class="me"><span><b>${esc(user.username)}</b><br>${esc(user.email)}<br></span><button class="link" data-do="out">Sign out</button></div></aside>
+  <div class="work"><div class="top">${live?'':'<div class="note"><b>Demo mode.</b> Changes disappear when you reload.</div>'}<div><h1>${ABOUT[tab][0]}</h1><p>${ABOUT[tab][1]}</p></div><a class="btn alt" href="./" target="only1its-site">View the site</a></div><div class="panel p-${tab}">${panels[tab]()}</div></div>`;
+  const n=body.querySelector('nav'),b=n.querySelector('[aria-pressed=true]');n.scrollLeft=nav;if(b.offsetLeft<n.scrollLeft||b.offsetLeft+b.offsetWidth>n.scrollLeft+n.clientWidth)n.scrollLeft=b.offsetLeft-20;load()};
 const draw=()=>{
-  $('accBtn').setAttribute('aria-label',user?'Account: '+user.username:'Sign in or create an account');$('accBtn').classList.toggle('in',!!user);
+  if(page)return drawPage();
+  $('accBtn').setAttribute('aria-label',user?.admin?'Open the admin site':user?'Account: '+user.username:'Sign in or create an account');$('accBtn').classList.toggle('in',!!user);
   if(asking)return;
   if(!user){body.innerHTML=demoNote+guest[view]();return}
   if(recovering){body.innerHTML=`<h2>Choose a new password</h2><form id="newPass">${pw('n-pass','New password, 8 characters or more','new-password')}<button class="btn">Save password</button>${msg}</form>`;return}
-  const t=user.admin?{stats:'Stats',products:'Merch',clips:'Clips',songs:'Songs',links:'Links',collabs:askTab(),...(user.owner?{admins:'Admins'}:{}),profile:'Profile'}:{profile:'Profile'};if(!t[tab])tab='profile';
-  body.innerHTML=`${live?'':'<div class="note"><b>Demo mode.</b> Changes disappear when you reload.</div>'}<h2>${user.admin?'Admin panel':'Hi '+esc(user.username)}</h2><p class="who">${esc(user.email)} <button class="link" data-do="out">Sign out</button></p>${user.admin?`<div class="tabs">${Object.entries(t).map(([k,v])=>`<button class="tab" data-tab="${k}" aria-pressed="${k===tab}">${v}</button>`).join('')}</div>`:''}<div class="panel">${panels[tab]()}</div>`;if(tab==='stats')loadStats();if(tab==='admins')loadAdmins();if(user.admin&&(asks===null||tab==='collabs'))loadAsks();
+  if(user.admin){body.innerHTML=`<h2>Hi ${esc(user.username)}</h2><p>You are an admin. Merch, clips, songs, links and statistics are on the admin site.</p><div class="acts"><button class="btn" data-do="admin">Open the admin site</button><button class="link" data-do="out">Sign out</button></div>${msg}`;return}
+  body.innerHTML=`${live?'':'<div class="note"><b>Demo mode.</b> Changes disappear when you reload.</div>'}<h2>Hi ${esc(user.username)}</h2><p class="who">${esc(user.email)} <button class="link" data-do="out">Sign out</button></p><div class="panel">${panels.profile()}</div>`;
 };
 const say=(t,bad)=>{let m=$('msg');if(m){m.textContent=t;m.className=bad?'bad':'good'}};
 const open=()=>{if(!dlg.open)dlg.showModal()};
@@ -214,7 +231,7 @@ const v=i=>$(i).value.trim();
 const https=s=>{let u;try{u=new URL(s)}catch{}if(u?.protocol!=='https:'||/[\s"<>]/.test(s))throw Error('Links must start with https://');return s};
 
 const submit={
-  async signIn(){await api.signIn(v('f-email'),$('f-pass').value);await enter();record('login')},
+  async signIn(){await api.signIn(v('f-email'),$('f-pass').value);await enter(true);record('login')},
   async signUp(){if(v('f-user').length<2)throw Error('Choose a username of at least 2 characters.');const now=await api.signUp(v('f-email'),$('f-pass').value,v('f-user'));if(now)await enter();else{body.innerHTML='<h2>Check your email</h2><p>Open the link we sent you to finish creating your account.</p>'}},
   async lost(){await api.reset(v('f-email'));say(live?'If this email has an account, a reset link is on its way.':'Demo: no email was sent.')},
   async rename(){const n=v('r-name');if(n.length<2)throw Error('Use at least 2 characters.');await api.rename(n);user.username=n;draw();say('Name saved.')},
@@ -242,19 +259,21 @@ const submit={
   async collabForm(){
     const r={who:v('k-name'),what:$('k-kind').value,reach:v('k-contact'),body:v('k-text')};if(r.who.length<2)throw Error('Write your name.');if(r.reach.length<3)throw Error('Write an email or a social account.');if(r.body.length<10)throw Error('Say a bit more about your idea.');
     await api.sendCollab(r);body.innerHTML='<h2>Request sent</h2><p>Thanks. If it fits, the answer comes on the contact you gave.</p><p><button type="button" class="btn" data-do="skip">Back to the site</button></p>';asks=null},
-  async admin(){const m=v('a-mail');await api.addAdmin(m);$('a-mail').value='';await loadAdmins();say(m+' is an admin now. They see the panel after they reload the site.')},
+  async admin(){const m=v('a-mail');await api.addAdmin(m);$('a-mail').value='';await loadAdmins();say(m+' is an admin now. When they sign in on the site, the admin site opens.')},
   async 'links-form'(){
     const rows=site.data.links.map(l=>({key:l.key,url:https(v('l-'+l.key)),handle:v('h-'+l.key)}));if(rows.some(r=>!r.handle))throw Error('Fill in the text shown for every link.');
     for(const r of rows){const o=site.data.links.find(l=>l.key===r.key);if(o.url!==r.url||o.handle!==r.handle)await api.saveLink(r.key,r.url,r.handle)}
     await api.refresh();draw();say('Links saved. They are live on the site.')}
 };
-const enter=async()=>{user=await api.me();tab=user?.admin?'stats':'profile';editing=clipEd=songEd=null;draw()};
+const enter=async fresh=>{user=await api.me();if(!page&&fresh&&user?.admin&&!recovering&&live)return toAdmin();if(page&&user?.admin){await site.refresh();tab=location.hash.slice(1)}editing=clipEd=songEd=null;draw()};
 body.addEventListener('submit',async e=>{e.preventDefault();hide();const b=e.target.querySelector('.btn');if(b.disabled)return;b.disabled=true;say('One moment.');try{try{await (ready??=api.boot())}catch(x){ready=null;throw x}await submit[e.target.id]()}catch(x){say(x.message||'Something went wrong. Try again.',true)}finally{b.disabled=false}});
 body.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;const {view:w,tab:t,do:d,id,range:days}=b.dataset;
   if(days){range=+days;$('stats').querySelectorAll('[data-range]').forEach(x=>x.setAttribute('aria-pressed',x===b));loadStats();return}
-  if(w){view=w;draw()}else if(t){tab=t;editing=clipEd=songEd=null;draw()}
-  else if(d==='demoAdmin'){mem={email:'admin@example.com',username:'Demo admin',admin:true,owner:true};enter()}
+  if(w){view=w;draw()}else if(t){tab=t;editing=clipEd=songEd=null;history.pushState(null,'','#'+t);draw();body.querySelector(`[data-tab=${t}]`).focus({preventScroll:true});scrollTo(0,0)}
+  else if(d==='admin')toAdmin();
+  else if(d==='retry')start();
+  else if(d==='demoAdmin'){if(!page)return toAdmin();mem={email:'admin@example.com',username:'Demo admin',admin:true,owner:true};enter()}
   else if(d==='skip')dlg.close();
   else if(d==='cancel'){editing=clipEd=songEd=null;draw()}
   else if(d==='editClip'){clipEd=site.data.clips.find(c=>c.id===id);draw();$('c-title').focus()}
@@ -286,9 +305,10 @@ body.addEventListener('pointerdown',e=>{const b=eye(e);if(b&&e.button===0){try{b
 body.addEventListener('mousedown',e=>{if(eye(e))e.preventDefault()});body.addEventListener('contextmenu',e=>{if(eye(e))e.preventDefault()});
 body.addEventListener('keydown',e=>{const b=eye(e);if(b&&(e.key===' '||e.key==='Enter')){e.preventDefault();show(b)}});body.addEventListener('focusout',e=>{if(eye(e))hide()});
 for(const t of ['pointerup','pointercancel','keyup','blur'])addEventListener(t,hide);dlg.addEventListener('close',hide);
+let ready;const start=()=>ready??=api.boot().then(enter).catch(e=>{ready=null;dlg.classList.toggle('gate',page);body.innerHTML='<h2>'+(page?'The admin site could not open':'Accounts')+'</h2><p></p><button class="btn" data-do="retry">Try again</button>';body.querySelector('p').textContent=e.message});
+if(page){start();addEventListener('popstate',()=>{if(user?.admin){tab=location.hash.slice(1);editing=clipEd=songEd=null;draw()}})}else{
 $('accX').onclick=()=>dlg.close();
-let ready;const start=()=>ready??=api.boot().then(enter).catch(e=>{ready=null;body.innerHTML='<h2>Accounts</h2><p></p>';body.querySelector('p').textContent=e.message});
-$('accBtn').onclick=()=>{doneAsking();if(!ready)body.innerHTML='<p>One moment.</p>';open();start()};
+$('accBtn').onclick=()=>{doneAsking();const go=()=>{if(user?.admin&&!recovering){toAdmin();return true}};if(go())return;if(!ready)body.innerHTML='<p>One moment.</p>';open();start().then(go)};
 $('collabBtn').onclick=()=>{asking=true;body.innerHTML=collabForm();open()};
 const doneAsking=()=>{if(asking){asking=false;if(ready)draw()}};dlg.addEventListener('close',()=>{if(!dlg.open)doneAsking()});
 // Returning members and email links load straight away
@@ -307,4 +327,4 @@ ident.then(()=>{
   ready??=api.boot().then(async()=>{if(await api.me())await enter()}).catch(e=>{ready=null;say(e.message,true)})});
 addEventListener('o1',e=>ident.then(()=>record(...e.detail)));
 setInterval(ping,30000);document.addEventListener('visibilitychange',ping);
-}
+}}
