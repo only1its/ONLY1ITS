@@ -128,7 +128,7 @@ const pw=(id,label,auto)=>`<div class="pass">${field(id,label,`type="password" a
 const mail=v=>field('f-email','Email','type="email" autocomplete="email" required',v);
 const msg='<p id="msg" role="status"></p>';
 const demoNote=live?'':peek?'<div class="note"><b>User view.</b> Nothing you do here is sent or saved.</div>':'<div class="note"><b>Demo mode.</b> Nothing is saved, so use made-up details. <button type="button" class="link" data-do="demoAdmin">Open the admin panel</button></div>';
-const doors=()=>`<div class="tabs">${[['in','Sign in'],['up','Create account']].map(([k,l])=>`<button type="button" class="tab" data-view="${k}" aria-pressed="${k===view}">${l}</button>`).join('')}</div>`,why='<p>Create a free account or sign in to enter the site.</p>';
+const doors=()=>`<div class="tabs">${[['in','Sign in'],['up','Create account']].map(([k,l])=>`<button type="button" class="tab" data-view="${k}" aria-pressed="${k===view}">${l}</button>`).join('')}</div>`,why='<p>Create a free account or sign in.</p>';
 const guest={
   in:()=>`<h2>Welcome to ONLY1ITS</h2>${why}${doors()}<form id="signIn">${mail()}${pw('f-pass','Password','current-password')}<button class="btn">Sign in</button>${msg}</form><p><button class="link" data-view="lost">Forgot password</button></p>`,
   up:()=>`<h2>Welcome to ONLY1ITS</h2>${why}${doors()}<form id="signUp">${field('f-user','Username','autocomplete="nickname" required minlength="2" maxlength="24"')}${mail()}${pw('f-pass','Password, 8 characters or more','new-password')}<p class="who">The admins of this site can see your email. Other visitors cannot.</p><button class="btn">Create account</button>${msg}</form>`,
@@ -259,15 +259,11 @@ const drawPage=()=>{
   body.innerHTML=`<aside><a class="mark" href="./">ONLY<i>1</i>ITS<small>Admin</small></a><nav aria-label="Admin sections">${Object.entries(t).map(([k,v])=>`<button data-tab="${k}" aria-pressed="${k===tab}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg><span>${v}</span></button>`).join('')}</nav><div class="me"><span><b>${esc(user.username)}</b><br>${esc(user.email)}<br></span><button class="link" data-do="out">Sign out</button></div></aside>
   <div class="work"><div class="top">${live?'':'<div class="note"><b>Demo mode.</b> Changes disappear when you reload.</div>'}<div><h1>${ABOUT[tab][0]}</h1><p>${ABOUT[tab][1]}</p></div><a class="btn alt" href="./" target="only1its-site">View the site</a></div><div class="panel p-${tab}">${panels[tab]()}</div></div>`;
   const n=body.querySelector('nav'),b=n.querySelector('[aria-pressed=true]');n.scrollLeft=nav;if(b.offsetLeft<n.scrollLeft||b.offsetLeft+b.offsetWidth>n.scrollLeft+n.clientWidth)n.scrollLeft=b.offsetLeft-20;load()};
-// The public site opens for members only. If accounts are down or full, people can close the window and look around
-const known=!peek&&kept();let waved=false;const gated=()=>!page&&!user&&!waved&&!$('accBtn').hidden&&!(known&&kept());
-const wave=()=>{if(!page&&!user){waved=true;$('accX').hidden=false;dlg.setAttribute('closedby','closerequest')}};
-const DOWN=/could not load|failed to fetch|networkerror|load failed|rate limit|error sending/i;
-const gate=()=>{if(gated()){asking=false;view=been()?'in':'up';draw();open()}};
+const known=!peek&&kept();
+// Has this browser been signed in before? Decides which form shows first
 const been=()=>{try{return !!localStorage.getItem('o1-member')}catch{}};
 const draw=()=>{
   if(page)return drawPage();
-  $('accX').hidden=gated();dlg.setAttribute('closedby',gated()?'none':'closerequest');
   $('accBtn').setAttribute('aria-label',user?.admin?'Open the admin site':user?'Account: '+user.username:'Sign in or create an account');$('accBtn').classList.toggle('in',!!user);
   if(asking)return;
   if(!user){body.innerHTML=demoNote+guest[view]();return}
@@ -282,7 +278,7 @@ const https=s=>{let u;try{u=new URL(s)}catch{}if(u?.protocol!=='https:'||/[\s"<>
 
 const submit={
   async signIn(){await api.signIn(v('f-email'),$('f-pass').value);await enter(true);if(!page&&user&&!user.admin)dlg.close();record('login')},
-  async signUp(){if(v('f-user').length<2)throw Error('Choose a username of at least 2 characters.');const now=await api.signUp(v('f-email'),$('f-pass').value,v('f-user'));if(now){await enter();if(user)dlg.close()}else{body.innerHTML='<h2>Check your email</h2><p>Open the link we sent you to finish creating your account and enter the site. If you do not see it, look in spam.</p><p><button type="button" class="btn" data-view="in">Back to sign in</button></p>'}},
+  async signUp(){if(v('f-user').length<2)throw Error('Choose a username of at least 2 characters.');const now=await api.signUp(v('f-email'),$('f-pass').value,v('f-user'));if(now){await enter();if(user)dlg.close()}else{body.innerHTML='<h2>Check your email</h2><p>Open the link we sent you to finish creating your account. If you do not see it, look in spam.</p><p><button type="button" class="btn" data-view="in">Back to sign in</button></p>'}},
   async lost(){await api.reset(v('f-email'));say(live||peek?'If this email has an account, a reset link is on its way.':'Demo: no email was sent.')},
   async rename(){const n=v('r-name');if(n.length<2)throw Error('Use at least 2 characters.');await api.rename(n);user.username=n;draw();say('Name saved.')},
   async newPass(){await api.password($('n-pass').value);const r=recovering;recovering=false;draw();if(r)history.replaceState(null,'',here());say(live||peek?'Password saved.':'Demo: password not changed.')},
@@ -319,7 +315,7 @@ const submit={
     await api.refresh();draw();say('Links saved. They are live on the site.')}
 };
 const enter=async fresh=>{user=await api.me();if(!page&&fresh&&user?.admin&&!recovering&&live)return toAdmin();if(page&&user?.admin){await site.refresh();tab=location.hash.slice(1)}editing=clipEd=songEd=null;if(user&&!peek)try{localStorage.setItem('o1-member','1')}catch{}draw()};
-body.addEventListener('submit',async e=>{e.preventDefault();hide();const b=e.target.querySelector('.btn');if(b.disabled)return;b.disabled=true;say('One moment.');try{try{await (ready??=api.boot())}catch(x){ready=null;throw x}await submit[e.target.id]()}catch(x){const down=gated()&&DOWN.test(x.message||'');if(down)wave();say(down?'Accounts are not available right now. You can close this window, look around and try again later.':x.message||'Something went wrong. Try again.',true)}finally{b.disabled=false}});
+body.addEventListener('submit',async e=>{e.preventDefault();hide();const b=e.target.querySelector('.btn');if(b.disabled)return;b.disabled=true;say('One moment.');try{try{await (ready??=api.boot())}catch(x){ready=null;throw x}await submit[e.target.id]()}catch(x){say(x.message||'Something went wrong. Try again.',true)}finally{b.disabled=false}});
 body.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;const {view:w,tab:t,do:d,id,range:days,see,screen:size,kind}=b.dataset;
   if(kind!==undefined){noteKind=kind;$('notes').innerHTML=notesView();body.querySelector(`[data-kind="${kind}"]`)?.focus();return}
@@ -368,10 +364,14 @@ body.addEventListener('pointerdown',e=>{const b=eye(e);if(b&&e.button===0){try{b
 body.addEventListener('mousedown',e=>{if(eye(e))e.preventDefault()});body.addEventListener('contextmenu',e=>{if(eye(e))e.preventDefault()});
 body.addEventListener('keydown',e=>{const b=eye(e);if(b&&(e.key===' '||e.key==='Enter')){e.preventDefault();show(b)}});body.addEventListener('focusout',e=>{if(eye(e))hide()});
 for(const t of ['pointerup','pointercancel','keyup','blur'])addEventListener(t,hide);dlg.addEventListener('close',hide);
-let ready;const start=()=>ready??=api.boot().then(enter).catch(e=>{ready=null;dlg.classList.toggle('gate',page);body.innerHTML='<h2>'+(page?'The admin site could not open':'Accounts')+'</h2><p></p><button class="btn" data-do="retry">Try again</button>';body.querySelector('p').textContent=e.message;wave()});
+let ready;const start=()=>ready??=api.boot().then(enter).catch(e=>{ready=null;dlg.classList.toggle('gate',page);body.innerHTML='<h2>'+(page?'The admin site could not open':'Accounts')+'</h2><p></p><button class="btn" data-do="retry">Try again</button>';body.querySelector('p').textContent=e.message});
 if(page){start();addEventListener('popstate',()=>{if(user?.admin){tab=location.hash.slice(1);editing=clipEd=songEd=null;draw()}})}else{
 $('accX').onclick=()=>dlg.close();
-dlg.addEventListener('cancel',e=>{if(gated())e.preventDefault()});dlg.addEventListener('close',()=>{if(gated())open()});
+// Outside the frame the cursor turns into an X, and a click there closes the window. Not while a message is being written
+let downOut=false;const out=e=>{if(!dlg.open||asking||recovering||e.target!==dlg)return false;const r=dlg.getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom};
+addEventListener('pointermove',e=>dlg.classList.toggle('leave',out(e)),true);
+dlg.addEventListener('pointerdown',e=>{downOut=out(e)});dlg.addEventListener('click',e=>{if(downOut&&out(e))dlg.close();downOut=false});
+dlg.addEventListener('close',()=>dlg.classList.remove('leave'));
 $('accBtn').onclick=()=>{doneAsking();const go=()=>{if(user?.admin&&!recovering){toAdmin();return true}};if(go())return;if(!ready)body.innerHTML='<p>One moment.</p>';open();start().then(go)};
 $('noteBtn').onclick=()=>{asking=true;body.innerHTML=noteForm();open()};
 $('collabBtn').onclick=()=>{asking=true;body.innerHTML=collabForm();open()};
@@ -381,12 +381,14 @@ const ident=peek==='member'||live&&(known||/access_token|error_description/.test
 // Counting starts once we know if this is a member
 ident.then(()=>record('visit'));
 // A member whose connection drops is still a member: try again quietly, no sign-in window
-const again=n=>{if(user||ready)return;ready=api.boot().then(()=>enter()).then(gate).catch(()=>{ready=null;if(n<6)setTimeout(again,3000*2**n,n+1)})};
+const again=n=>{if(user||ready)return;ready=api.boot().then(()=>enter()).catch(()=>{ready=null;if(n<6)setTimeout(again,3000*2**n,n+1)})};
 ident.then(()=>{if(live&&known&&!user&&!ready){setTimeout(again,2000,0);addEventListener('online',()=>again(0))}});
-// Visitors without an account get the window on every arrival, and it stays until they are in
+// Visitors without an account get the window on arrival, once per browser session
 ident.then(()=>{
-  if(!gated())return;gate();
-  ready??=api.boot().then(async()=>{if(await api.me()){await enter();dlg.close()}}).catch(e=>{ready=null;wave();say('Accounts are not available right now. You can close this window, look around and try again later.',true)})});
+  let asked=false;if(!peek)try{asked=sessionStorage.getItem('o1-asked');sessionStorage.setItem('o1-asked','1')}catch{}
+  if(asked||user||known&&kept()||recovering||dlg.open||$('accBtn').hidden||/access_token|error_description/.test(location.hash))return;
+  view=been()?'in':'up';draw();open();
+  ready??=api.boot().then(async()=>{if(await api.me()){await enter();dlg.close()}}).catch(e=>{ready=null;say(e.message,true)})});
 addEventListener('o1',e=>ident.then(()=>record(...e.detail)));
 setInterval(ping,30000);document.addEventListener('visibilitychange',ping);
 }}
