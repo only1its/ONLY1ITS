@@ -1,6 +1,8 @@
 // Accounts and admin panel. Data comes from Supabase, or from memory in demo mode.
 {
-const {site,SITE_CONFIG:cfg}=window,live=!!(cfg.url&&cfg.key),$=i=>document.getElementById(i),page=!!window.ADMIN_PAGE,dlg=page?Object.assign($('acc'),{open:true,showModal(){},close(){}}):$('acc'),body=$('accBody');
+// Inside the admin site's User view, the site acts as if a visitor or a member opened it. Nothing is sent or counted
+const peek=!window.ADMIN_PAGE&&self!==top&&/^(guest|member)$/.exec(new URLSearchParams(location.search).get('view'))?.[0]||'';
+const {site,SITE_CONFIG:cfg}=window,live=!!(cfg.url&&cfg.key)&&!peek,$=i=>document.getElementById(i),page=!!window.ADMIN_PAGE,dlg=page?Object.assign($('acc'),{open:true,showModal(){},close(){}}):$('acc'),body=$('accBody');
 // admin.html is the admins' own site. It shares this file, the public page only sends admins there
 const toAdmin=()=>{location.href='admin.html'};
 const LIB='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js',SRI='sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ';
@@ -70,7 +72,7 @@ const wipe=async l=>{const f=l.filter(p=>p&&!/^(songs\/|https:)/.test(p));if(f.l
 const here=()=>page?new URL('./',location.href).href:location.origin+location.pathname;
 
 // ----- Demo: lives in memory until the page reloads
-let mem=null,inbox=[],team=[{id:'1',email:'admin@example.com',username:'Demo admin',owner:true}];const seenHere=[],opened=new Date().toISOString();
+let mem=peek==='member'?{email:'member@example.com',username:'Member',admin:false}:null,inbox=[],team=[{id:'1',email:'admin@example.com',username:'Demo admin',owner:true}];const seenHere=[],opened=new Date().toISOString();
 const demo={
   async boot(){},async me(){return mem&&{...mem}},
   async signUp(email,_,username){mem={email,username,admin:false};return true},
@@ -116,7 +118,7 @@ const field=(id,label,attrs='',v='')=>`<label for="${id}">${label}<input id="${i
 const pw=(id,label,auto)=>`<div class="pass">${field(id,label,`type="password" autocomplete="${auto}" required minlength="8"`)}<button type="button" class="eye" aria-label="Hold to show the password" title="Hold to show"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.600-6.500 10-6.500S22 12 22 12s-3.600 6.500-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>`;
 const mail=v=>field('f-email','Email','type="email" autocomplete="email" required',v);
 const msg='<p id="msg" role="status"></p>';
-const demoNote=live?'':'<div class="note"><b>Demo mode.</b> Nothing is saved, so use made-up details. <button type="button" class="link" data-do="demoAdmin">Open the admin panel</button></div>';
+const demoNote=live?'':peek?'<div class="note"><b>User view.</b> Nothing you do here is sent or saved.</div>':'<div class="note"><b>Demo mode.</b> Nothing is saved, so use made-up details. <button type="button" class="link" data-do="demoAdmin">Open the admin panel</button></div>';
 const doors=()=>`<div class="tabs">${[['in','Sign in'],['up','Create account']].map(([k,l])=>`<button type="button" class="tab" data-view="${k}" aria-pressed="${k===view}">${l}</button>`).join('')}</div>`,skip='<p><button type="button" class="link" data-do="skip">Continue without an account</button></p>';
 const guest={
   in:()=>`<h2>Welcome to ONLY1ITS</h2>${doors()}<form id="signIn">${mail()}${pw('f-pass','Password','current-password')}<button class="btn">Sign in</button>${msg}</form><p><button class="link" data-view="lost">Forgot password</button></p>${skip}`,
@@ -193,6 +195,7 @@ const asksView=()=>asks===null?'<p>Loading the requests.</p>':[...asks].sort((a,
 const loadAsks=async()=>{let bad='';try{asks=await api.collabs()}catch(e){bad=/collabs|schema cache/.test(e.message||'')?'The collab requests are not installed yet. Run collabs.sql in Supabase.':e.message||'The requests could not load.'}
   const t=body.querySelector('[data-tab=collabs]');if(t)t.querySelector('span').textContent=askTab();if($('asks')){if(bad)$('asks').innerHTML=`<p class="bad">${esc(bad)}</p>`;else $('asks').innerHTML=asksView()}};
 const panels={
+  view:()=>`<div class="viewbar">${pick('Person',[['guest','Visitor'],['member','Member']],seeAs)}${pick('Screen',[['phone','Phone'],['computer','Computer']],screenAs)}<button class="link" data-do="again">Start again</button></div><div class="stage"><div><iframe id="userView" title="The site as other people see it" allow="autoplay; fullscreen"></iframe></div></div>`,
   collabs:()=>`<div class="list"><h3>Collab requests</h3>${msg}<div class="list" id="asks">${asksView()}</div></div>`,
   admins:()=>`<form id="admin"><h3>Add an admin</h3><p>An admin can add, change and delete merch, clips, songs and links, see the stats and read collab requests. Only you can add or remove admins.</p>${field('a-mail','Email of their account on this site','type="email" autocomplete="off" required maxlength="254"')}<button class="btn">Add admin</button>${msg}</form><div class="list"><h3>Admins now</h3><ul class="rows" id="admins"><li>Loading the admins.</li></ul></div>`,
   stats:()=>'<div id="stats"><p>Loading the statistics.</p></div>',
@@ -202,10 +205,17 @@ const panels={
   links:()=>`<form id="links-form"><h3>Channel links</h3>${site.data.links.map(l=>`<div class="two">${field('l-'+l.key,NAMES[l.key]+' link','type="url" required maxlength="300"',l.url)}${field('h-'+l.key,'Text shown','required maxlength="40"',l.handle)}</div>`).join('')}<button class="btn">Save links</button>${msg}</form>`,
   profile:()=>`<form id="rename"><h3>Your name</h3>${field('r-name','Username','required minlength="2" maxlength="24"',user.username)}<button class="btn">Save name</button>${msg}</form><form id="newPass"><h3>Change password</h3>${pw('n-pass','New password, 8 characters or more','new-password')}<button class="btn">Save password</button></form>`
 };
-const ICON={stats:'M4 20V11M10 20V4M16 20v-7M21 20H2',collabs:'M3 5h18v14H3zM3 6l9 7 9-7',products:'M8 3L3 6l2 5 2-1v11h10V10l2 1 2-5-5-3q-4 4-8 0z',clips:'M3 4h18v16H3zM10 8.500l6 3.500-6 3.500z',songs:'M9 18V5l11-2v13M9 18a3 3 0 11-3-3 3 3 0 013 3zM20 16a3 3 0 11-3-3 3 3 0 013 3z',links:'M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1',admins:'M12 2l8 3v6c0 6-4 9-8 11-4-2-8-5-8-11V5zM9 12l2 2 4-4',profile:'M12 12a4.500 4.500 0 100-9 4.500 4.500 0 000 9zM4 21c0-5 4-7 8-7s8 2 8 7'};
-const ABOUT={stats:['Overview','Who is on the site and what they do. It updates by itself.'],collabs:['Collab requests','Sent from the form on the site. Only admins see them.'],products:['Merch','Every piece here shows on the site as soon as you save it.'],clips:['Clips','Visitors see them in this order.'],songs:['Songs','Visitors see them in this order.'],links:['Links','Used everywhere on the site, also for live status and chat.'],admins:['Admins','Who can open this admin site.'],profile:['Your account','Your name and password.']};
-const tabs=()=>({stats:'Overview',collabs:askTab(),products:'Merch',clips:'Clips',songs:'Songs',links:'Links',...(user.owner?{admins:'Admins'}:{}),profile:'Your account'});
-const load=()=>{if(tab==='stats')loadStats();if(tab==='admins')loadAdmins();if(asks===null||tab==='collabs')loadAsks()};
+const ICON={view:'M2 12s3.600-6.500 10-6.500S22 12 22 12s-3.600 6.500-10 6.500S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z',stats:'M4 20V11M10 20V4M16 20v-7M21 20H2',collabs:'M3 5h18v14H3zM3 6l9 7 9-7',products:'M8 3L3 6l2 5 2-1v11h10V10l2 1 2-5-5-3q-4 4-8 0z',clips:'M3 4h18v16H3zM10 8.500l6 3.500-6 3.500z',songs:'M9 18V5l11-2v13M9 18a3 3 0 11-3-3 3 3 0 013 3zM20 16a3 3 0 11-3-3 3 3 0 013 3z',links:'M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1',admins:'M12 2l8 3v6c0 6-4 9-8 11-4-2-8-5-8-11V5zM9 12l2 2 4-4',profile:'M12 12a4.500 4.500 0 100-9 4.500 4.500 0 000 9zM4 21c0-5 4-7 8-7s8 2 8 7'};
+const ABOUT={view:['User view','The site as other people see it. Your own account is left out, and nothing you do in it is sent or saved.'],stats:['Overview','Who is on the site and what they do. It updates by itself.'],collabs:['Collab requests','Sent from the form on the site. Only admins see them.'],products:['Merch','Every piece here shows on the site as soon as you save it.'],clips:['Clips','Visitors see them in this order.'],songs:['Songs','Visitors see them in this order.'],links:['Links','Used everywhere on the site, also for live status and chat.'],admins:['Admins','Who can open this admin site.'],profile:['Your account','Your name and password.']};
+const tabs=()=>({stats:'Overview',view:'User view',collabs:askTab(),products:'Merch',clips:'Clips',songs:'Songs',links:'Links',...(user.owner?{admins:'Admins'}:{}),profile:'Your account'});
+const load=()=>{if(tab==='view')showView();if(tab==='stats')loadStats();if(tab==='admins')loadAdmins();if(asks===null||tab==='collabs')loadAsks()};
+let seeAs='guest',screenAs=innerWidth<861?'phone':'computer';
+const SCREEN={phone:[390,780],computer:[1280,800]};
+// The frame keeps the real size of the screen it stands for and is scaled down to fit
+const fitView=()=>{const f=$('userView');if(!f)return;const [w,h]=SCREEN[screenAs],k=Math.min(1,f.parentNode.parentNode.clientWidth/w);Object.assign(f.style,{width:w+'px',height:h+'px',transform:`scale(${k})`});Object.assign(f.parentNode.style,{width:w*k+'px',height:h*k+'px'})};
+const showView=()=>{$('userView').contentWindow.location.replace(new URL('./?view='+seeAs,location.href));fitView()};
+addEventListener('resize',fitView);
+const pick=(name,l,now)=>`<div class="tabs" role="group" aria-label="${name}">${l.map(([k,t])=>`<button class="tab" data-${name==='Screen'?'screen':'see'}="${k}" aria-pressed="${k===now}">${t}</button>`).join('')}</div>`;
 const brand='<a class="mark" href="./">ONLY<i>1</i>ITS</a>';
 // The admin site: sign-in first, then a menu and one section at a time
 const drawPage=()=>{
@@ -223,7 +233,7 @@ const draw=()=>{
   if(!user){body.innerHTML=demoNote+guest[view]();return}
   if(recovering){body.innerHTML=`<h2>Choose a new password</h2><form id="newPass">${pw('n-pass','New password, 8 characters or more','new-password')}<button class="btn">Save password</button>${msg}</form>`;return}
   if(user.admin){body.innerHTML=`<h2>Hi ${esc(user.username)}</h2><p>You are an admin. Merch, clips, songs, links and statistics are on the admin site.</p><div class="acts"><button class="btn" data-do="admin">Open the admin site</button><button class="link" data-do="out">Sign out</button></div>${msg}`;return}
-  body.innerHTML=`${live?'':'<div class="note"><b>Demo mode.</b> Changes disappear when you reload.</div>'}<h2>Hi ${esc(user.username)}</h2><p class="who">${esc(user.email)} <button class="link" data-do="out">Sign out</button></p><div class="panel">${panels.profile()}</div>`;
+  body.innerHTML=`${demoNote}<h2>Hi ${esc(user.username)}</h2><p class="who">${esc(user.email)} <button class="link" data-do="out">Sign out</button></p><div class="panel">${panels.profile()}</div>`;
 };
 const say=(t,bad)=>{let m=$('msg');if(m){m.textContent=t;m.className=bad?'bad':'good'}};
 const open=()=>{if(!dlg.open)dlg.showModal()};
@@ -233,9 +243,9 @@ const https=s=>{let u;try{u=new URL(s)}catch{}if(u?.protocol!=='https:'||/[\s"<>
 const submit={
   async signIn(){await api.signIn(v('f-email'),$('f-pass').value);await enter(true);record('login')},
   async signUp(){if(v('f-user').length<2)throw Error('Choose a username of at least 2 characters.');const now=await api.signUp(v('f-email'),$('f-pass').value,v('f-user'));if(now)await enter();else{body.innerHTML='<h2>Check your email</h2><p>Open the link we sent you to finish creating your account.</p>'}},
-  async lost(){await api.reset(v('f-email'));say(live?'If this email has an account, a reset link is on its way.':'Demo: no email was sent.')},
+  async lost(){await api.reset(v('f-email'));say(live||peek?'If this email has an account, a reset link is on its way.':'Demo: no email was sent.')},
   async rename(){const n=v('r-name');if(n.length<2)throw Error('Use at least 2 characters.');await api.rename(n);user.username=n;draw();say('Name saved.')},
-  async newPass(){await api.password($('n-pass').value);const r=recovering;recovering=false;draw();if(r)history.replaceState(null,'',here());say(live?'Password saved.':'Demo: password not changed.')},
+  async newPass(){await api.password($('n-pass').value);const r=recovering;recovering=false;draw();if(r)history.replaceState(null,'',here());say(live||peek?'Password saved.':'Demo: password not changed.')},
   async product(){
     const f=$('p-img').files[0],buy=v('p-buy');if(!v('p-name'))throw Error('Give the piece a name.');
     if(f&&!['image/jpeg','image/png','image/webp'].includes(f.type))throw Error('Use a JPG, PNG or WebP photo.');if(f&&f.size>5242880)throw Error('This photo is over 5 MB. Use a smaller one.');
@@ -268,7 +278,9 @@ const submit={
 const enter=async fresh=>{user=await api.me();if(!page&&fresh&&user?.admin&&!recovering&&live)return toAdmin();if(page&&user?.admin){await site.refresh();tab=location.hash.slice(1)}editing=clipEd=songEd=null;draw()};
 body.addEventListener('submit',async e=>{e.preventDefault();hide();const b=e.target.querySelector('.btn');if(b.disabled)return;b.disabled=true;say('One moment.');try{try{await (ready??=api.boot())}catch(x){ready=null;throw x}await submit[e.target.id]()}catch(x){say(x.message||'Something went wrong. Try again.',true)}finally{b.disabled=false}});
 body.addEventListener('click',async e=>{
-  const b=e.target.closest('button');if(!b)return;const {view:w,tab:t,do:d,id,range:days}=b.dataset;
+  const b=e.target.closest('button');if(!b)return;const {view:w,tab:t,do:d,id,range:days,see,screen:size}=b.dataset;
+  if(see||size){b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));if(see){seeAs=see;showView()}else{screenAs=size;fitView()}return}
+  if(d==='again'){showView();return}
   if(days){range=+days;$('stats').querySelectorAll('[data-range]').forEach(x=>x.setAttribute('aria-pressed',x===b));loadStats();return}
   if(w){view=w;draw()}else if(t){tab=t;editing=clipEd=songEd=null;history.pushState(null,'','#'+t);draw();body.querySelector(`[data-tab=${t}]`).focus({preventScroll:true});scrollTo(0,0)}
   else if(d==='admin')toAdmin();
@@ -312,8 +324,8 @@ $('accBtn').onclick=()=>{doneAsking();const go=()=>{if(user?.admin&&!recovering)
 $('collabBtn').onclick=()=>{asking=true;body.innerHTML=collabForm();open()};
 const doneAsking=()=>{if(asking){asking=false;if(ready)draw()}};dlg.addEventListener('close',()=>{if(!dlg.open)doneAsking()});
 // Returning members and email links load straight away
-const known=kept();
-const ident=live&&(known||/access_token|error_description/.test(location.hash))?start():Promise.resolve();
+const known=!peek&&kept();
+const ident=peek==='member'||live&&(known||/access_token|error_description/.test(location.hash))?start():Promise.resolve();
 // Counting starts once we know if this is a member
 ident.then(()=>record('visit'));
 // A member whose connection drops is still a member: try again quietly, no sign-in window
@@ -321,7 +333,7 @@ const again=n=>{if(user||ready)return;ready=api.boot().then(enter).catch(()=>{re
 ident.then(()=>{if(live&&known&&!user&&!ready){setTimeout(again,2000,0);addEventListener('online',()=>again(0))}});
 // Visitors without an account get the sign-in window on arrival, once per browser session
 ident.then(()=>{
-  let asked=false;try{asked=sessionStorage.getItem('o1-asked');sessionStorage.setItem('o1-asked','1')}catch{}
+  let asked=peek==='member';if(!peek)try{asked=sessionStorage.getItem('o1-asked');sessionStorage.setItem('o1-asked','1')}catch{}
   if(asked||user||known&&kept()||recovering||dlg.open||$('accBtn').hidden||/access_token|error_description/.test(location.hash))return;
   view='in';draw();open();
   ready??=api.boot().then(async()=>{if(await api.me())await enter()}).catch(e=>{ready=null;say(e.message,true)})});
