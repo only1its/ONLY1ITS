@@ -36,7 +36,7 @@ nav{display:grid;gap:4px}nav button{display:flex;align-items:center;gap:12px;min
 .panel{max-width:1240px;display:grid;gap:24px;align-items:start}
 .panel>form,.panel>.list{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:clamp(18px,2vw,26px)}
 form,.list{display:grid;gap:14px;align-content:start}form .btn{justify-self:start}label{display:grid;gap:5px;font-weight:500}
-@media(min-width:1080px){.p-products,.p-clips,.p-songs,.p-admins,.p-profile{grid-template-columns:minmax(0,1.500fr) minmax(0,1fr)}.p-products>.list,.p-clips>.list,.p-songs>.list,.p-admins>.list{order:-1}.p-products>form,.p-clips>form,.p-songs>form{position:sticky;top:20px}.p-profile{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1080px){.p-products,.p-clips,.p-songs,.p-admins,.p-members,.p-profile{grid-template-columns:minmax(0,1.500fr) minmax(0,1fr)}.p-products>.list,.p-clips>.list,.p-songs>.list,.p-admins>.list{order:-1}.p-products>form,.p-clips>form,.p-songs>form{position:sticky;top:20px}.p-profile{grid-template-columns:repeat(2,minmax(0,1fr))}}
 input,textarea,select{font:inherit;color:inherit;width:100%;min-height:46px;padding:9px 13px;background:#0b080d;border:1.500px solid #6f5a6d;border-radius:10px}:is(input,textarea,select):focus{outline:0;border-color:#ff8f99;box-shadow:0 0 0 3px #ff2b3d40}input[type=file]::file-selector-button{font:inherit;font-weight:600;color:inherit;background:#33263a;border:0;border-radius:6px;padding:4px 12px;margin-right:12px}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.acts{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
 .pass{position:relative}.pass input{padding-right:56px}.pass input::-ms-reveal{display:none}.eye{position:absolute;right:2px;bottom:1px;width:48px;height:44px;color:var(--soft);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.eye svg{width:24px;display:block;margin:auto;fill:none;stroke:currentColor;stroke-width:2;pointer-events:none}.seen .eye{color:#fff}
@@ -53,6 +53,7 @@ input,textarea,select{font:inherit;color:inherit;width:100%;min-height:46px;padd
 .bars button span{display:none;position:absolute;bottom:calc(var(--h) + 6px);left:50%;translate:-50% 0;z-index:2;white-space:nowrap;background:#fbf6f8;color:#14040c;font-weight:700;font-size:14px;padding:4px 10px;border-radius:8px}.bars button:is(:hover,:focus-visible) span{display:block}.bars button:nth-child(-n+3) span{left:0;translate:0}.bars button:nth-last-child(-n+3) span{left:auto;right:0;translate:0}
 .axis{display:flex;justify-content:space-between;color:var(--soft);font-size:14px}.rows{list-style:none;margin:0;padding:0}.rows li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;padding:9px 0;border-top:1px solid var(--line);align-items:center}.rows li>:last-child:not(.link){color:var(--soft);white-space:nowrap;font-variant-numeric:tabular-nums}.rows span{overflow-wrap:anywhere}
 .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:5px 0;border-top:1px solid var(--line)}summary{min-height:44px;display:flex;align-items:center;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.rows .right{text-align:right}
 
 /* User view */
 .viewbar{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center}.stage{display:grid;justify-items:center}.stage>div{overflow:hidden;border-radius:16px;box-shadow:0 0 0 1px var(--line);background:#000}#userView{display:block;border:0;transform-origin:0 0}
@@ -80,6 +81,6 @@ const site=window.site={place:()=>'admin',data:{products:[],clips:[],songs:[],li
     const [links,products,clips,songs]=await Promise.all([get('links?select=key,url,handle'),get('products?select=*&order=created_at.desc'),get('clips?select=*&order=position'),get('songs?select=*&order=position')]),by=Object.fromEntries(links.map(l=>[l.key,l]));site.data={links:site.data.links.map(l=>by[l.key]||l),products,clips,songs}}};
 }
 </script>
-<script src="account.js?v=3"></script>
+<script src="account.js?v=4"></script>
 </body>
 </html>
