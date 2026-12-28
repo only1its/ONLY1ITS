@@ -370,6 +370,8 @@ $('accX').onclick=()=>dlg.close();
 // Outside the frame the cursor turns into an X, and a click there closes the window. Not while a message is being written
 let downOut=false;const out=e=>{if(!dlg.open||asking||recovering||e.target!==dlg)return false;const r=dlg.getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom};
 addEventListener('pointermove',e=>dlg.classList.toggle('leave',out(e)),true);
+// With a mouse the X button only shows where a click outside does not close the window
+new MutationObserver(()=>dlg.classList.toggle('free',!asking&&!recovering)).observe(body,{childList:true});
 dlg.addEventListener('pointerdown',e=>{downOut=out(e)});dlg.addEventListener('click',e=>{if(downOut&&out(e))dlg.close();downOut=false});
 dlg.addEventListener('close',()=>dlg.classList.remove('leave'));
 $('accBtn').onclick=()=>{doneAsking();const go=()=>{if(user?.admin&&!recovering){toAdmin();return true}};if(go())return;if(!ready)body.innerHTML='<p>One moment.</p>';open();start().then(go)};
