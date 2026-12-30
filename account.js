@@ -87,6 +87,13 @@ const real={
   async collabs(){return ok(await sb.from('collabs').select('*').order('at',{ascending:false}))},
   async doneCollab(id,done){if(!ok(await sb.from('collabs').update({done}).eq('id',id).select()).length)throw Error('Only an admin can change requests.')},
   async dropCollab(id){if(!ok(await sb.from('collabs').delete().eq('id',id).select()).length)throw Error('Only an admin can delete requests.')},
+  // Without a sign-in the library is not loaded, so visitors ask with a plain request
+  async poll(){if(sb)return ok(await sb.rpc('poll_now'));const r=await fetch(cfg.url+'/rest/v1/rpc/poll_now',{method:'POST',headers:{apikey:cfg.key,'content-type':'application/json'},body:'{}'});if(!r.ok)throw Error('The vote could not load.');return r.json()},
+  async vote(poll,pick){return ok(await sb.rpc('poll_vote',{poll,pick}))},
+  async polls(){return ok(await sb.rpc('poll_list'))},
+  async addPoll(ask,answers){ok(await sb.rpc('poll_add',{ask,answers}))},
+  async openPoll(poll,yes){ok(await sb.rpc('poll_open',{poll,yes}))},
+  async dropPoll(poll){ok(await sb.rpc('poll_drop',{poll}))},
   refresh:()=>site.refresh()
 };
 // Files next to the site (videos/...) stay, only uploads are removed
@@ -95,7 +102,7 @@ const wipe=async l=>{const f=l.filter(p=>p&&!/^(songs\/|https:)/.test(p));if(f.l
 const here=()=>page?new URL('./',location.href).href:location.origin+location.pathname;
 
 // ----- Demo: lives in memory until the page reloads
-let box=[];let mem=peek==='member'?{email:'member@example.com',username:'Member',admin:false}:null,inbox=[],team=[{id:'1',email:'admin@example.com',username:'Demo admin',owner:true}];const seenHere=[],opened=new Date().toISOString();
+let box=[],polled=[{id:'1',at:new Date().toISOString(),question:'What do we play tonight?',options:['Minecraft','GTA','Just chatting'],open:true,counts:[4,7,2],mine:null}];let mem=peek==='member'?{email:'member@example.com',username:'Member',admin:false}:null,inbox=[],team=[{id:'1',email:'admin@example.com',username:'Demo admin',owner:true}];const seenHere=[],opened=new Date().toISOString();
 const demo={
   async boot(){},async me(){return mem&&{...mem}},
   async signUp(email,_,username){mem={email,username,admin:false};return true},
@@ -122,6 +129,10 @@ const demo={
   async doneNote(id,done){box=box.map(x=>x.id===id?{...x,done}:x)},async dropNote(id){box=box.filter(x=>x.id!==id)},
   async sendCollab(r){inbox=[{id:crypto.randomUUID(),at:new Date().toISOString(),name:r.who,kind:r.what,contact:r.reach,message:r.body,done:false},...inbox]},async collabs(){return inbox},
   async doneCollab(id,done){inbox=inbox.map(x=>x.id===id?{...x,done}:x)},async dropCollab(id){inbox=inbox.filter(x=>x.id!==id)},
+  async poll(){const q=polled.find(x=>x.open)||polled[0];if(!q)return null;const mine=mem?q.mine:null;return {...q,mine,total:q.counts.reduce((s,n)=>s+n,0),counts:mine===null&&q.open?null:[...q.counts]}},
+  async vote(id,n){const q=polled.find(x=>x.id===id);if(q.mine!==null)q.counts[q.mine]--;q.mine=n;q.counts[n]++;return this.poll()},
+  async polls(){return polled},async addPoll(question,options){polled=[{id:crypto.randomUUID(),at:new Date().toISOString(),question,options,open:true,counts:options.map(()=>0),mine:null},...polled.map(x=>({...x,open:false}))]},
+  async openPoll(id,yes){polled=polled.map(x=>({...x,open:x.id===id?yes:yes?false:x.open}))},async dropPoll(id){polled=polled.filter(x=>x.id!==id)},
   async refresh(){site.render()}
 };
 const api=live?real:demo;
@@ -172,7 +183,7 @@ const ageFields=()=>`${field('f-year','Year of birth','type="number" inputmode="
     <p class="who">The admins of this site can see your email. Other visitors cannot.</p>`;
 const nameField=v=>field('f-user','Username','autocomplete="nickname" required minlength="2" maxlength="24"',v);
 const guest={
-  door:()=>`<h2>Join ONLY1ITS</h2><p>Sign in or create an account. It is free, and you can use the site without one.</p><div class="ways">${ways.google?wayBtn('google','Google'):''}${ways.apple?wayBtn('apple','Apple'):''}${wayBtn('email','email')}</div>${msg}${legal}`,
+  door:()=>`${wish()?'<h2>Sign in to vote</h2><p>One vote per person, so you need an account. It is free, and your vote counts as soon as you are in.</p>':'<h2>Join ONLY1ITS</h2><p>Sign in or create an account. It is free, and you can use the site without one.</p>'}<div class="ways">${ways.google?wayBtn('google','Google'):''}${ways.apple?wayBtn('apple','Apple'):''}${wayBtn('email','email')}</div>${msg}${legal}`,
   in:()=>`${page?'':others}<h2>Sign in with email</h2><form id="signIn">${mail()}${pw('f-pass','Password','current-password')}<button class="btn">Sign in</button>${msg}</form><p><button class="link" data-view="lost">Forgot password</button> <button class="link" data-view="up">Create an account</button></p>${legal}`,
   up:()=>`${others}<h2>Create your account</h2><form id="signUp">${nameField()}${mail()}${pw('f-pass','Password, 10 characters or more','new-password')}${ageFields()}<button class="btn">Create account</button>${msg}</form><p><button class="link" data-view="in">I already have an account</button></p>`,
   lost:()=>`<h2>Reset your password</h2><form id="lost">${mail()}<button class="btn">Send reset link</button>${msg}</form><p><button class="link" data-view="in">Back to sign in</button>${page?'':' <button class="link" data-view="up">Create an account</button>'}</p>`
@@ -254,6 +265,25 @@ setInterval(()=>{if(dlg.open&&!document.hidden&&user?.admin&&$('stats')&&!body.q
 body.addEventListener('toggle',e=>{if(e.target.closest('#stats'))tableOpen=e.target.open},true);
 const loadAdmins=async()=>{try{const l=await api.admins();if(!$('admins'))return;$('admins').innerHTML=l.map(a=>`<li><span><b>${esc(a.username||'viewer')}</b><br>${esc(a.email)}</span>${a.owner?'<span>Owner</span>':`<button class="link" data-do="dropAdmin" data-id="${esc(a.id)}" aria-label="Remove ${esc(a.email)}">Remove</button>`}</li>`).join('')}
   catch(e){if($('admins'))$('admins').innerHTML=`<li class="bad">${esc(e.message||'The admins could not load.')}</li>`}};
+// ----- Vote. A visitor who picks an answer signs in first, the answer waits in this tab for 15 minutes
+let poll=null,pollFor,pollSaid='',voting=false;
+const wish=()=>{try{const w=JSON.parse(sessionStorage.getItem('o1-vote'));return w&&Date.now()-w.at<9e5?w:null}catch{return null}},unwish=()=>{const w=wish();try{sessionStorage.removeItem('o1-vote')}catch{}return w};
+const votes=n=>num(n)+(+n===1?' vote':' votes'),share=(n,all)=>all?Math.round(n/all*100):0;
+const pollDraw=()=>{const q=poll,box=$('vote');if(!box)return;box.hidden=!q;if(!q)return;const at=document.activeElement?.dataset?.pick,rows=$('voteList');$('voteQ').textContent=q.question;
+  // Rows stay in place when only the numbers change, so the bars can move
+  if(rows.dataset.for!==q.id){rows.dataset.for=q.id;rows.innerHTML=q.options.map((t,i)=>`<button type="button" class="vote" data-pick="${i}"><i></i><span>${esc(t)}</span><small></small><b></b></button>`).join('')}
+  [...rows.children].forEach((b,i)=>{const my=q.mine===i,s=q.counts?share(q.counts[i],q.total):0;b.disabled=!q.open;b.setAttribute('aria-pressed',my);b.style.setProperty('--w',s/100);b.children[2].textContent=my?'Your vote':'';b.children[3].textContent=q.counts?s+'%':''});
+  if(at!==undefined&&document.activeElement===document.body)rows.children[at]?.focus({preventScroll:true});
+  const note=pollSaid||(q.open?q.mine===null?user?'Choose an answer to see the result.':'Choose an answer. You need a free account to vote.':'Your vote is in. You can change it while the vote is open.':'This vote is closed.')+' '+votes(q.total)+'.';if($('voteNote').textContent!==note)$('voteNote').textContent=note};
+const pollLoad=async()=>{const me=pollFor=user?.email;try{const q=await api.poll();if(voting||pollFor!==me)return;if(q?.id!==poll?.id)pollSaid='';poll=q;pollDraw()}catch{}};
+const cast=async(id,n)=>{if(voting)return;voting=true;pollSaid='';try{poll=await api.vote(id,n)}catch(x){pollSaid=/closed|Choose|Sign in/.test(x.message||'')?x.message:'Your vote was not saved. Try again.'}
+  voting=false;pollDraw();if(/closed/.test(pollSaid)){pollSaid='';pollLoad()}};
+const pickVote=n=>{if(!poll?.open||voting||poll.mine===n)return;if(user&&!user.fill&&user.two!=='code')return cast(poll.id,n);
+  try{sessionStorage.setItem('o1-vote',JSON.stringify({id:poll.id,n,at:Date.now()}))}catch{}asking=false;view='door';if(user||ready||!known){draw();open()}else{body.innerHTML='<p>One moment.</p>';open();start()}};
+// The admin side
+let pollRows=null;
+const pollsView=()=>pollRows===null?'<p>Loading the votes.</p>':pollRows.map(q=>{const all=q.counts.reduce((s,n)=>s+n,0);return `<div class="ask ${q.open?'':'done'}"><div><b>${esc(q.question)}</b> <small>${clock(q.at)}, ${q.open?'open now':'closed'}, ${votes(all)}</small></div><p>${q.options.map((t,i)=>`${esc(t)}: <b>${share(q.counts[i],all)}%</b> (${num(q.counts[i])})`).join('<br>')}</p><div class="acts"><button class="link" data-do="openPoll" data-id="${esc(q.id)}">${q.open?'Close the vote':'Open again'}</button><button class="link" data-do="dropPoll" data-id="${esc(q.id)}">Delete</button></div></div>`}).join('')||'<p>No votes yet. Until you start one, the section is hidden on the site.</p>';
+const loadPolls=async()=>{let bad='';try{pollRows=await api.polls()}catch(e){bad=/poll_list|schema cache/.test(e.message||'')?'Votes are not installed yet. Run votes.sql in Supabase.':e.message||'The votes could not load.'}if($('polls'))$('polls').innerHTML=bad?`<p class="bad">${esc(bad)}</p>`:pollsView()};
 // ----- Collab requests: anyone sends one, only admins read them
 const collabForm=()=>`<h2>Want to collab?</h2><form id="collabForm">${field('k-name','Your name or brand','autocomplete="name" required minlength="2" maxlength="60"',user?.username)}
   <label for="k-kind">You are a<select id="k-kind">${['Streamer','Creator','Brand','Other'].map(k=>`<option>${k}</option>`).join('')}</select></label>
@@ -291,6 +321,7 @@ const loadPeople=async()=>{let bad='';try{people=await api.people()}catch(e){bad
   const p=body.querySelector('.p-members');if(p&&document.activeElement?.id!=='m-find')p.innerHTML=bad?`<p class="bad">${esc(bad)}</p>`:peopleView()};
 body.addEventListener('input',e=>{if(e.target.id==='f-year'){const a=new Date().getFullYear()-e.target.value-1;$('parent').hidden=!(a>=13&&a<16)}if(e.target.id==='m-find'){find=e.target.value.trim();$('found').innerHTML=peopleRows()}});
 const panels={
+  vote:()=>`<form id="pollForm"><h3>Start a vote</h3><p>It shows at the top of the site at once. If another vote is open, it closes.</p>${field('q-ask','Question','required minlength="3" maxlength="120" placeholder="What do we play tonight?"')}<label for="q-list">Answers, one per line, 2 to 6<textarea id="q-list" rows="5" required maxlength="400"></textarea></label><button class="btn">Start the vote</button>${msg}</form><div class="list"><h3>Votes</h3><div class="list" id="polls">${pollsView()}</div></div>`,
   members:()=>peopleView(),
   feedback:()=>`<div class="list">${msg}<div class="list" id="notes">${notesView()}</div></div>`,
   view:()=>`<div class="viewbar">${pick('Person',[['guest','Visitor'],['member','Member']],seeAs)}${pick('Screen',[['phone','Phone'],['computer','Computer']],screenAs)}<button class="link" data-do="again">Start again</button></div><div class="stage"><div><iframe id="userView" title="The site as other people see it" allow="autoplay; fullscreen"></iframe></div></div>`,
@@ -303,10 +334,10 @@ const panels={
   links:()=>`<form id="links-form"><h3>Channel links</h3>${site.data.links.map(l=>`<div class="two">${field('l-'+l.key,NAMES[l.key]+' link','type="url" required maxlength="300"',l.url)}${field('h-'+l.key,'Text shown','required maxlength="40"',l.handle)}</div>`).join('')}<button class="btn">Save links</button>${msg}</form>`,
   profile:()=>twoNew?twoView():twoView()+`<form id="rename"><h3>Your name</h3>${field('r-name','Username','required minlength="2" maxlength="24"',user.username)}<button class="btn">Save name</button>${msg}</form><form id="newPass"><h3>Change password</h3>${pw('n-pass','New password, 10 characters or more','new-password')}<button class="btn">Save password</button></form>${user.admin?'':`<div class="list"><h3>Your data</h3><p>Download everything the site keeps about you, or delete your account with your feedback and statistics. Deleting cannot be undone.</p><div class="acts"><button class="link" data-do="myData">Download my data</button><button class="link" data-do="leave">Delete my account</button></div></div>`}`
 };
-const ICON={members:'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-5 3-7 7-7s7 2 7 7M16 3.500a4 4 0 010 7.500M18 14.500c2.500.8 4 2.800 4 6.500',feedback:'M3 4h18v13H11l-5 4v-4H3zM8 9h8M8 12.500h5',view:'M2 12s3.600-6.500 10-6.500S22 12 22 12s-3.600 6.500-10 6.500S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z',stats:'M4 20V11M10 20V4M16 20v-7M21 20H2',collabs:'M3 5h18v14H3zM3 6l9 7 9-7',products:'M8 3L3 6l2 5 2-1v11h10V10l2 1 2-5-5-3q-4 4-8 0z',clips:'M3 4h18v16H3zM10 8.500l6 3.500-6 3.500z',songs:'M9 18V5l11-2v13M9 18a3 3 0 11-3-3 3 3 0 013 3zM20 16a3 3 0 11-3-3 3 3 0 013 3z',links:'M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1',admins:'M12 2l8 3v6c0 6-4 9-8 11-4-2-8-5-8-11V5zM9 12l2 2 4-4',profile:'M12 12a4.500 4.500 0 100-9 4.500 4.500 0 000 9zM4 21c0-5 4-7 8-7s8 2 8 7'};
-const ABOUT={members:['Members','Name and email of everyone with an account. Only admins see this, so keep it private.'],feedback:['Feedback','What users think, what is wrong and what they want added. Only admins see it.'],view:['User view','The site as other people see it. Your own account is left out, and nothing you do in it is sent or saved.'],stats:['Overview','Who is on the site and what they do. It updates by itself.'],collabs:['Requests','Collab ideas, and people asking about their data. Answer a data request within 30 days. Only admins see them.'],products:['Merch','Every piece here shows on the site as soon as you save it.'],clips:['Clips','Visitors see them in this order.'],songs:['Songs','Visitors see them in this order.'],links:['Links','Used everywhere on the site, also for live status and chat.'],admins:['Admins','Who can open this admin site.'],profile:['Your account','Your name and password.']};
-const tabs=()=>({stats:'Overview',view:'User view',members:'Members',feedback:noteTab(),collabs:askTab(),products:'Merch',clips:'Clips',songs:'Songs',links:'Links',...(user.owner?{admins:'Admins'}:{}),profile:'Your account'});
-const load=()=>{if(tab==='members')loadPeople();if(tab==='view')showView();if(tab==='stats')loadStats();if(tab==='admins')loadAdmins();if(asks===null||tab==='collabs')loadAsks();if(notes===null||tab==='feedback')loadNotes()};
+const ICON={vote:'M4 12l5 5L20 6M4 21h16',members:'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-5 3-7 7-7s7 2 7 7M16 3.500a4 4 0 010 7.500M18 14.500c2.500.8 4 2.800 4 6.500',feedback:'M3 4h18v13H11l-5 4v-4H3zM8 9h8M8 12.500h5',view:'M2 12s3.600-6.500 10-6.500S22 12 22 12s-3.600 6.500-10 6.500S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z',stats:'M4 20V11M10 20V4M16 20v-7M21 20H2',collabs:'M3 5h18v14H3zM3 6l9 7 9-7',products:'M8 3L3 6l2 5 2-1v11h10V10l2 1 2-5-5-3q-4 4-8 0z',clips:'M3 4h18v16H3zM10 8.500l6 3.500-6 3.500z',songs:'M9 18V5l11-2v13M9 18a3 3 0 11-3-3 3 3 0 013 3zM20 16a3 3 0 11-3-3 3 3 0 013 3z',links:'M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1',admins:'M12 2l8 3v6c0 6-4 9-8 11-4-2-8-5-8-11V5zM9 12l2 2 4-4',profile:'M12 12a4.500 4.500 0 100-9 4.500 4.500 0 000 9zM4 21c0-5 4-7 8-7s8 2 8 7'};
+const ABOUT={vote:['Votes','Ask the viewers. Everyone sees the question, only members can answer. You see totals, never who chose what.'],members:['Members','Name and email of everyone with an account. Only admins see this, so keep it private.'],feedback:['Feedback','What users think, what is wrong and what they want added. Only admins see it.'],view:['User view','The site as other people see it. Your own account is left out, and nothing you do in it is sent or saved.'],stats:['Overview','Who is on the site and what they do. It updates by itself.'],collabs:['Requests','Collab ideas, and people asking about their data. Answer a data request within 30 days. Only admins see them.'],products:['Merch','Every piece here shows on the site as soon as you save it.'],clips:['Clips','Visitors see them in this order.'],songs:['Songs','Visitors see them in this order.'],links:['Links','Used everywhere on the site, also for live status and chat.'],admins:['Admins','Who can open this admin site.'],profile:['Your account','Your name and password.']};
+const tabs=()=>({stats:'Overview',view:'User view',members:'Members',vote:'Votes',feedback:noteTab(),collabs:askTab(),products:'Merch',clips:'Clips',songs:'Songs',links:'Links',...(user.owner?{admins:'Admins'}:{}),profile:'Your account'});
+const load=()=>{if(tab==='members')loadPeople();if(tab==='vote')loadPolls();if(tab==='view')showView();if(tab==='stats')loadStats();if(tab==='admins')loadAdmins();if(asks===null||tab==='collabs')loadAsks();if(notes===null||tab==='feedback')loadNotes()};
 let seeAs='guest',screenAs=innerWidth<861?'phone':'computer';
 const SCREEN={phone:[390,780],computer:[1280,800]};
 // The frame keeps the real size of the screen it stands for and is scaled down to fit
@@ -331,6 +362,7 @@ const been=()=>{try{return !!localStorage.getItem('o1-member')}catch{}};
 const draw=()=>{
   if(page)return drawPage();
   $('accBtn').setAttribute('aria-label',user?.admin?'Open the admin site':user?'Account: '+user.username:'Sign in or create an account');$('accBtn').classList.toggle('in',!!user);
+  if(pollFor!==user?.email)pollLoad();
   if(asking)return;
   if(!user){body.innerHTML=door(demoNote+guest[view](),view==='door');if(view==='door')loadWays();return}
   if(user.fill){body.innerHTML=door(fillForm());return}
@@ -365,7 +397,7 @@ const submit={
   async signUp(){const agreed=grown();
     const now=await api.signUp(v('f-email'),$('f-pass').value,v('f-user'),agreed);keepWay('email');if(now){await enter();if(user)dlg.close()}else{body.innerHTML=door('<h2>Check your email</h2><p>Open the link we sent you to finish creating your account. If you do not see it, look in spam.</p><p><button type="button" class="btn" data-view="in">Back to sign in</button></p>')}},
   async finish(){let agreed;try{agreed=grown()}catch(x){if(x.young){await api.leave();user=null;view='door';draw()}throw x}
-    await api.finish(v('f-user'),agreed);user=await api.me();draw();dlg.close();record('login')},
+    await api.finish(v('f-user'),agreed);user=await api.me();draw();const w=unwish();dlg.close();record('login');if(w)cast(w.id,w.n)},
   async code(){await guarded(()=>api.code(v('t-code').replace(/\s/g,'')));tries.set({});await enter()},
   async twoAdd(){await api.code(v('t-code').replace(/\s/g,''),twoNew.id);twoNew=null;user=await api.me();draw();say('The phone code is on. Other devices have to sign in again.')},
   async lost(){const mail=v('f-email'),has=await api.exists(mail);if(has===false)throw Error('This account does not exist. Check the email'+(page?'.':', or create an account.'));
@@ -396,6 +428,8 @@ const submit={
     if(!row.title){$('s-title').focus();throw Error('Give the song a title.')}if(link&&!f&&link!==was){row.audio_path=link;row.duration=0}if(!old)row.position=Math.max(0,...site.data.songs.map(s=>s.position))+1;
     if(f){say('Reading the song.');row.duration=await songLength(f)}if(f||pic)say('Uploading. Keep this page open.');
     await api.saveSong(old?.id,row,f,pic,old);songEd=null;await api.refresh();draw();say(old?'Changes saved.':'Song added. It is on the site now.')},
+  async pollForm(){const l=v('q-list').split('\n').map(x=>x.trim()).filter(Boolean),q=v('q-ask');if(q.length<3)throw Error('Write a question.');if(l.length<2||l.length>6)throw Error('Give 2 to 6 answers, one per line.');if(l.some(x=>x.length>60))throw Error('Keep every answer under 60 characters.');if(new Set(l.map(x=>x.toLowerCase())).size<l.length)throw Error('Two answers are the same.');
+    await api.addPoll(q,l);pollRows=null;draw();say('The vote is on the site.')},
   async noteForm(){
     const r={what:$('n-kind').value,body:v('n-text'),rating:+body.querySelector('[name=n-stars]:checked')?.value||null,who:$('n-name')?v('n-name'):''};if(r.body.length<3)throw Error('Write your message.');
     await api.sendNote(r);body.innerHTML='<h2>Thank you</h2><p>Your message is with the admins of the site.</p><p><button type="button" class="btn" data-do="skip">Back to the site</button></p>';notes=null},
@@ -411,7 +445,7 @@ const submit={
     for(const r of rows){const o=site.data.links.find(l=>l.key===r.key);if(o.url!==r.url||o.handle!==r.handle)await api.saveLink(r.key,r.url,r.handle)}
     await api.refresh();draw();say('Links saved. They are live on the site.')}
 };
-const enter=async fresh=>{user=await api.me();if(user&&!page)try{const w=sessionStorage.getItem('o1-way');if(w){sessionStorage.removeItem('o1-way');keepWay(w);fresh=true}}catch{}if(!page&&fresh&&user?.admin&&!recovering&&live)return toAdmin();if(page&&user?.admin){await site.refresh();tab=location.hash.slice(1)}editing=clipEd=songEd=null;if(user&&!peek)try{localStorage.setItem('o1-member','1')}catch{}draw();if(!page&&user?.fill&&!asking)open()};
+const enter=async fresh=>{user=await api.me();const w=user&&!page&&!user.fill?unwish():null;if(user&&!page)try{const w=sessionStorage.getItem('o1-way');if(w){sessionStorage.removeItem('o1-way');keepWay(w);fresh=true}}catch{}if(!page&&fresh&&user?.admin&&!recovering&&live)return toAdmin();if(page&&user?.admin){await site.refresh();tab=location.hash.slice(1)}editing=clipEd=songEd=null;if(user&&!peek)try{localStorage.setItem('o1-member','1')}catch{}draw();if(!page&&user?.fill&&!asking)open();if(w&&user?.two!=='code'){$('vote').scrollIntoView({block:'center'});cast(w.id,w.n)}};
 body.addEventListener('change',e=>{if(/^p-(size|color)$/.test(e.target.name)||e.target.id==='p-sizes')drawGone()});
 body.addEventListener('click',e=>{if(e.target.closest('#p-cadd')&&!addColor()){say('Write the name of the color first.',true);$('p-cname').focus()}});
 body.addEventListener('submit',async e=>{e.preventDefault();hide();const b=e.target.querySelector('.btn');if(b.disabled)return;b.disabled=true;say('One moment.');try{try{await (ready??=api.boot())}catch(x){ready=null;throw x}await submit[e.target.id]()}catch(x){say(x.message||'Something went wrong. Try again.',true)}finally{b.disabled=false;rest()}});
@@ -465,11 +499,15 @@ body.addEventListener('click',async e=>{
   else if(d==='dropAsk'){
     if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Delete for good?';return}
     b.disabled=true;try{await api.dropCollab(id);await loadAsks();say('Request deleted.')}catch(x){b.disabled=false;say(x.message,true)}}
+  else if(d==='openPoll'){b.disabled=true;try{await api.openPoll(id,!pollRows.find(x=>x.id===id).open);await loadPolls()}catch(x){b.disabled=false;say(x.message,true)}}
+  else if(d==='dropPoll'){
+    if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Delete for good?';return}
+    b.disabled=true;try{await api.dropPoll(id);await loadPolls();say('Vote deleted.')}catch(x){b.disabled=false;say(x.message,true)}}
   else if(d==='doneNote'){b.disabled=true;try{await api.doneNote(id,!notes.find(x=>x.id===id).done);await loadNotes()}catch(x){b.disabled=false;say(x.message,true)}}
   else if(d==='dropNote'){
     if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Delete for good?';return}
     b.disabled=true;try{await api.dropNote(id);await loadNotes();say('Feedback deleted.')}catch(x){b.disabled=false;say(x.message,true)}}
-  else if(d==='out'){try{await api.signOut();user=asks=notes=people=twoNew=null;find='';view=page?'in':'door';draw()}catch(x){say(x.message,true)}}
+  else if(d==='out'){try{await api.signOut();user=asks=notes=people=pollRows=twoNew=null;find='';view=page?'in':'door';draw()}catch(x){say(x.message,true)}}
 });
 // The eye shows the password only while it is held down, by finger, mouse or keyboard
 const hide=()=>body.querySelectorAll('.pass').forEach(p=>{p.querySelector('input').type='password';p.classList.remove('seen')}),show=b=>{b.parentNode.querySelector('input').type='text';b.parentNode.classList.add('seen')},eye=e=>e.target.closest('.eye');
@@ -487,7 +525,7 @@ $('accBtn').onclick=()=>{doneAsking();const go=()=>{if(user?.admin&&!recovering)
 $('noteBtn').onclick=()=>{asking=true;body.innerHTML=noteForm();open()};
 $('collabBtn').onclick=()=>{asking=true;body.innerHTML=collabForm();open()};
 const openData=()=>{asking=true;body.innerHTML=dataForm();open()};$('dataBtn').onclick=openData;
-const doneAsking=()=>{if(asking){asking=false;if(ready)draw()}};dlg.addEventListener('close',()=>{if(!dlg.open)doneAsking()});
+const doneAsking=()=>{if(asking){asking=false;if(ready)draw()}};dlg.addEventListener('close',()=>{if(!dlg.open){doneAsking();if((!user||user.fill)&&unwish()&&!user)draw()}});
 // Returning members and email links load straight away
 const ident=peek==='member'||live&&(known||/access_token|error_description/.test(location.hash))?start():Promise.resolve();
 // Counting starts once we know if this is a member
@@ -511,5 +549,8 @@ ident.then(()=>{route();
   if(!user&&/error(_description)?=/.test(location.hash+location.search)){let w;try{w=sessionStorage.getItem('o1-way');sessionStorage.removeItem('o1-way')}catch{}history.replaceState(null,'',location.pathname);view=w?'door':'in';draw();open();say(w?'That did not work, or it was cancelled. Try again or use another way.':'This link is no longer valid. Sign in, or ask for a new link.',true);return}
   if(user?.fill)return;if(live&&choice===null&&!navigator.globalPrivacyControl){if(bar.hidden)askChoice()}else arrive()});
 addEventListener('o1',e=>ident.then(()=>record(...e.detail)));
+// The vote: often while it is on the screen, rarely otherwise
+$('voteList').onclick=e=>{const b=e.target.closest('[data-pick]');if(b)pickVote(+b.dataset.pick)};ident.then(pollLoad);
+let pollAt=Date.now();setInterval(()=>{if(document.hidden)return;const r=$('vote').getBoundingClientRect(),near=!$('vote').hidden&&r.bottom>0&&r.top<innerHeight;if(Date.now()-pollAt>=(near?15000:90000)){pollAt=Date.now();pollLoad()}},5000);
 setInterval(ping,30000);document.addEventListener('visibilitychange',ping);
 }}
