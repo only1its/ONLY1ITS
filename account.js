@@ -10,7 +10,7 @@ const STATUS={soon:'Coming soon',available:'Available',sold_out:'Sold out'},NAME
 const SONG={'audio/mpeg':'mp3','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/ogg':'ogg','image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const ok=({data,error})=>{if(error)throw error;return data};
-let sb,user=null,view='in',tab='stats',range=1,editing=null,clipEd=null,songEd=null,recovering=false,asks=null,notes=null,noteKind='',people=null,find='',asking=false;
+let sb,user=null,view='in',tab='stats',range=1,editing=null,clipEd=null,songEd=null,recovering=false,asks=null,notes=null,noteKind='',people=null,find='',asking=false,twoNew=null;
 
 // ----- Supabase
 const kept=()=>{try{return Object.keys(localStorage).some(k=>/^sb-.*-auth-token$/.test(k))}catch{return false}}; // this browser remembers a member
@@ -24,12 +24,18 @@ const real={
     const {data:{session},error}=await sb.auth.getSession();if(!session){if(error&&kept())throw error;return null}const u=session.user;
     const [p,a]=await Promise.all([sb.from('profiles').select('username').eq('id',u.id).maybeSingle(),sb.from('admins').select('*').eq('user_id',u.id).maybeSingle()]);
     if(!ok(p)&&!ok(a)){await sb.auth.signOut({scope:'local'});return null} // the account was deleted
-    return {id:u.id,email:u.email,username:p.data?.username||'viewer',admin:!!ok(a),owner:!!a.data?.owner}},
+    // two: 'off' = password only, 'code' = the phone code is still missing, 'on' = signed in with both
+    let two='off';if(a.data&&ok(await sb.auth.mfa.listFactors()).totp.length)two=ok(await sb.auth.mfa.getAuthenticatorAssuranceLevel()).currentLevel==='aal2'?'on':'code';
+    return {id:u.id,email:u.email,username:p.data?.username||'viewer',admin:!!ok(a),owner:!!a.data?.owner,two}},
+  async code(code,id){id??=ok(await sb.auth.mfa.listFactors()).totp[0].id;ok(await sb.auth.mfa.challengeAndVerify({factorId:id,code}))},
+  async twoStart(){for(const x of ok(await sb.auth.mfa.listFactors()).all)if(x.status!=='verified')ok(await sb.auth.mfa.unenroll({factorId:x.id}));
+    const d=ok(await sb.auth.mfa.enroll({factorType:'totp',friendlyName:'Phone',issuer:'ONLY1ITS'}));return {id:d.id,secret:d.totp.secret,qr:'data:image/svg+xml,'+encodeURIComponent(d.totp.qr_code.replace(/^data:[^,]*,/,''))}},
+  async twoOff(){for(const x of ok(await sb.auth.mfa.listFactors()).all)ok(await sb.auth.mfa.unenroll({factorId:x.id}));await sb.auth.refreshSession()},
   async signUp(email,password,username,agreed){return !!ok(await sb.auth.signUp({email,password,options:{data:{username,...agreed},emailRedirectTo:here()}})).session},
   async signIn(email,password){ok(await sb.auth.signInWithPassword({email,password}))},
   async signOut(){ok(await sb.auth.signOut({scope:'local'}))},
   async reset(email){ok(await sb.auth.resetPasswordForEmail(email,{redirectTo:here()}))},
-  async password(password){ok(await sb.auth.updateUser({password}))},
+  async password(password){ok(await sb.auth.updateUser({password}));await sb.auth.signOut({scope:'others'})}, // other devices have to sign in again
   async rename(username){if(!ok(await sb.from('profiles').update({username}).eq('id',user.id).select()).length)throw Error('Name not saved.')},
   async saveLink(key,url,handle){if(!ok(await sb.from('links').update({url,handle}).eq('key',key).select()).length)throw Error('Only an admin can change links.')},
   async saveProduct(id,row,file,old){
@@ -130,15 +136,19 @@ const ping=()=>{if(live&&!document.hidden)record('ping')};
 
 // ----- Views
 const field=(id,label,attrs='',v='')=>`<label for="${id}">${label}<input id="${id}" value="${esc(v)}" ${attrs}></label>`;
-const pw=(id,label,auto)=>`<div class="pass">${field(id,label,`type="password" autocomplete="${auto}" required minlength="8"`)}<button type="button" class="eye" aria-label="Hold to show the password" title="Hold to show"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.600-6.500 10-6.500S22 12 22 12s-3.600 6.500-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>`;
+const pw=(id,label,auto)=>`<div class="pass">${field(id,label,`type="password" autocomplete="${auto}" required minlength="${auto==='new-password'?10:8}"`)}<button type="button" class="eye" aria-label="Hold to show the password" title="Hold to show"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.600-6.500 10-6.500S22 12 22 12s-3.600 6.500-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>`;
 const mail=v=>field('f-email','Email','type="email" autocomplete="email" required',v);
 const msg='<p id="msg" role="status"></p>';
 const demoNote=live?'':peek?'<div class="note"><b>User view.</b> Nothing you do here is sent or saved.</div>':'<div class="note"><b>Demo mode.</b> Nothing is saved, so use made-up details. <button type="button" class="link" data-do="demoAdmin">Open the admin panel</button></div>';
 const doors=()=>`<div class="tabs">${[['in','Sign in'],['up','Create account']].map(([k,l])=>`<button type="button" class="tab" data-view="${k}" aria-pressed="${k===view}">${l}</button>`).join('')}</div>`,why='<p>An account is free and optional. You can use the site without one.</p>';
 const TERMS='2026-12-30'; // the version people accept. Change it together with the date in terms.html
+const codeField=()=>field('t-code','6-digit code from your authenticator app','inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required');
+const codeForm=()=>`<h2>Enter your code</h2><p>Open the authenticator app on your phone and type the code for ONLY1ITS.</p><form id="code">${codeField()}<button class="btn">Continue</button>${msg}</form><p><button class="link" data-do="out">Sign out</button></p>`;
+const twoView=()=>!live||!user.admin?'':twoNew?`<form id="twoAdd"><h3>Turn on the phone code</h3><p>1. Install an authenticator app, for example Google Authenticator.<br>2. In the app, scan this picture. On the same phone, copy the key instead.<br>3. Type the 6-digit code the app shows.</p><img src="${esc(twoNew.qr)}" alt="QR code for your authenticator app" width="190" height="190" style="background:#fff;padding:10px;border-radius:10px"><p class="who">Key: <b style="overflow-wrap:anywhere;user-select:all">${esc(twoNew.secret)}</b><br>Never share the picture or the key.</p>${codeField()}<div class="acts"><button class="btn">Turn on</button><button type="button" class="link" data-do="twoCancel">Cancel</button></div>${msg}</form>`
+  :`<div class="list"><h3>Phone code</h3>${user.two==='on'?'<p>On. Signing in needs your password and a code from your phone.</p><div class="acts"><button class="link" data-do="twoOff">Turn off</button></div>':'<p>Off. Anyone who learns your password can open the admin site and see the members. With a phone code, the password alone is not enough.</p><div class="acts"><button class="btn" data-do="twoOn">Set up the phone code</button></div>'}</div>`;
 const guest={
   in:()=>`<h2>Welcome to ONLY1ITS</h2>${why}${doors()}<form id="signIn">${mail()}${pw('f-pass','Password','current-password')}<button class="btn">Sign in</button>${msg}</form><p><button class="link" data-view="lost">Forgot password</button></p>`,
-  up:()=>`<h2>Welcome to ONLY1ITS</h2>${why}${doors()}<form id="signUp">${field('f-user','Username','autocomplete="nickname" required minlength="2" maxlength="24"')}${mail()}${pw('f-pass','Password, 8 characters or more','new-password')}${field('f-year','Year of birth','type="number" inputmode="numeric" autocomplete="bday-year" required min="1900" max="'+new Date().getFullYear()+'"')}<p class="who">We only check your age with it now. Your year of birth is not saved.</p>
+  up:()=>`<h2>Welcome to ONLY1ITS</h2>${why}${doors()}<form id="signUp">${field('f-user','Username','autocomplete="nickname" required minlength="2" maxlength="24"')}${mail()}${pw('f-pass','Password, 10 characters or more','new-password')}${field('f-year','Year of birth','type="number" inputmode="numeric" autocomplete="bday-year" required min="1900" max="'+new Date().getFullYear()+'"')}<p class="who">We only check your age with it now. Your year of birth is not saved.</p>
     <label class="tick" id="parent" hidden><input type="checkbox" id="f-parent"><span>My parent or guardian knows about this account and agrees to it.</span></label>
     <label class="tick"><input type="checkbox" id="f-terms" required><span>I accept the <a href="terms.html" target="_blank" rel="noopener">terms of service</a> and I have read the <a href="privacy.html" target="_blank" rel="noopener">privacy policy</a>.</span></label>
     <p class="who">The admins of this site can see your email. Other visitors cannot.</p><button class="btn">Create account</button>${msg}</form>`,
@@ -250,7 +260,7 @@ const panels={
   clips:()=>`${clipForm(clipEd||{})}<div class="list"><h3>Clips in order</h3>${sorted().map((c,i)=>`<div class="line clipline">${c.poster_path?`<img src="${esc(site.media(c.poster_path))}" alt="">`:'<span class="noimg">No picture</span>'}<b>${esc(c.title)}</b><div class="acts">${i?`<button class="link" data-do="upClip" data-id="${esc(c.id)}">Move up</button>`:''}<button class="link" data-do="editClip" data-id="${esc(c.id)}">Edit</button><button class="link" data-do="dropClip" data-id="${esc(c.id)}">Delete</button></div></div>`).join('')||'<p>No clips. The section is hidden until you add one.</p>'}</div>`,
   products:()=>`${productForm(editing||{status:'soon'})}<div class="list"><h3>On the site now</h3>${site.data.products.map(p=>`<div class="line">${p.image_path?`<img src="${esc(site.image(p))}" alt="">`:'<span class="noimg">No photo</span>'}<div><b>${esc(p.name)}</b><br>${esc(site.price(p))} ${STATUS[p.status]}</div><button class="link" data-do="edit" data-id="${esc(p.id)}">Edit</button><button class="link" data-do="drop" data-id="${esc(p.id)}">Delete</button></div>`).join('')||'<p>No merch yet. Until you add a piece, visitors see the design ideas.</p>'}</div>`,
   links:()=>`<form id="links-form"><h3>Channel links</h3>${site.data.links.map(l=>`<div class="two">${field('l-'+l.key,NAMES[l.key]+' link','type="url" required maxlength="300"',l.url)}${field('h-'+l.key,'Text shown','required maxlength="40"',l.handle)}</div>`).join('')}<button class="btn">Save links</button>${msg}</form>`,
-  profile:()=>`<form id="rename"><h3>Your name</h3>${field('r-name','Username','required minlength="2" maxlength="24"',user.username)}<button class="btn">Save name</button>${msg}</form><form id="newPass"><h3>Change password</h3>${pw('n-pass','New password, 8 characters or more','new-password')}<button class="btn">Save password</button></form>${user.admin?'':`<div class="list"><h3>Your data</h3><p>Download everything the site keeps about you, or delete your account with your feedback and statistics. Deleting cannot be undone.</p><div class="acts"><button class="link" data-do="myData">Download my data</button><button class="link" data-do="leave">Delete my account</button></div></div>`}`
+  profile:()=>twoNew?twoView():twoView()+`<form id="rename"><h3>Your name</h3>${field('r-name','Username','required minlength="2" maxlength="24"',user.username)}<button class="btn">Save name</button>${msg}</form><form id="newPass"><h3>Change password</h3>${pw('n-pass','New password, 10 characters or more','new-password')}<button class="btn">Save password</button></form>${user.admin?'':`<div class="list"><h3>Your data</h3><p>Download everything the site keeps about you, or delete your account with your feedback and statistics. Deleting cannot be undone.</p><div class="acts"><button class="link" data-do="myData">Download my data</button><button class="link" data-do="leave">Delete my account</button></div></div>`}`
 };
 const ICON={members:'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-5 3-7 7-7s7 2 7 7M16 3.500a4 4 0 010 7.500M18 14.500c2.500.8 4 2.800 4 6.500',feedback:'M3 4h18v13H11l-5 4v-4H3zM8 9h8M8 12.500h5',view:'M2 12s3.600-6.500 10-6.500S22 12 22 12s-3.600 6.500-10 6.500S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z',stats:'M4 20V11M10 20V4M16 20v-7M21 20H2',collabs:'M3 5h18v14H3zM3 6l9 7 9-7',products:'M8 3L3 6l2 5 2-1v11h10V10l2 1 2-5-5-3q-4 4-8 0z',clips:'M3 4h18v16H3zM10 8.500l6 3.500-6 3.500z',songs:'M9 18V5l11-2v13M9 18a3 3 0 11-3-3 3 3 0 013 3zM20 16a3 3 0 11-3-3 3 3 0 013 3z',links:'M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1',admins:'M12 2l8 3v6c0 6-4 9-8 11-4-2-8-5-8-11V5zM9 12l2 2 4-4',profile:'M12 12a4.500 4.500 0 100-9 4.500 4.500 0 000 9zM4 21c0-5 4-7 8-7s8 2 8 7'};
 const ABOUT={members:['Members','Name and email of everyone with an account. Only admins see this, so keep it private.'],feedback:['Feedback','What users think, what is wrong and what they want added. Only admins see it.'],view:['User view','The site as other people see it. Your own account is left out, and nothing you do in it is sent or saved.'],stats:['Overview','Who is on the site and what they do. It updates by itself.'],collabs:['Requests','Collab ideas, and people asking about their data. Answer a data request within 30 days. Only admins see them.'],products:['Merch','Every piece here shows on the site as soon as you save it.'],clips:['Clips','Visitors see them in this order.'],songs:['Songs','Visitors see them in this order.'],links:['Links','Used everywhere on the site, also for live status and chat.'],admins:['Admins','Who can open this admin site.'],profile:['Your account','Your name and password.']};
@@ -269,9 +279,10 @@ const drawPage=()=>{
   dlg.classList.toggle('gate',!user?.admin);
   if(!user){if(view==='up')view='in';body.innerHTML=brand+demoNote+(view==='lost'?guest.lost():`<h2>Admin sign-in</h2><form id="signIn">${mail()}${pw('f-pass','Password','current-password')}<button class="btn">Sign in</button>${msg}</form><p><button class="link" data-view="lost">Forgot password</button> <a class="link" href="./">Back to the site</a></p>`);return}
   if(!user.admin){body.innerHTML=brand+`<h2>This account is not an admin</h2><p>You are signed in as ${esc(user.email)}. The owner of the site can make this account an admin.</p><div class="acts"><a class="btn" href="./">Go to the site</a><button class="link" data-do="out">Sign out</button></div>${msg}`;return}
+  if(user.two==='code'){dlg.classList.add('gate');body.innerHTML=brand+codeForm();$('t-code').focus();return}
   const t=tabs(),nav=body.querySelector('nav')?.scrollLeft||0;if(!t[tab])tab='stats';
   body.innerHTML=`<aside><a class="mark" href="./">ONLY<i>1</i>ITS<small>Admin</small></a><nav aria-label="Admin sections">${Object.entries(t).map(([k,v])=>`<button data-tab="${k}" aria-pressed="${k===tab}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg><span>${v}</span></button>`).join('')}</nav><div class="me"><span><b>${esc(user.username)}</b><br>${esc(user.email)}<br></span><button class="link" data-do="out">Sign out</button></div></aside>
-  <div class="work"><div class="top">${live?'':'<div class="note"><b>Demo mode.</b> Changes disappear when you reload.</div>'}<div><h1>${ABOUT[tab][0]}</h1><p>${ABOUT[tab][1]}</p></div><a class="btn alt" href="./" target="only1its-site">View the site</a></div><div class="panel p-${tab}">${panels[tab]()}</div></div>`;
+  <div class="work"><div class="top">${live?'':'<div class="note"><b>Demo mode.</b> Changes disappear when you reload.</div>'}${live&&user.two==='off'&&tab!=='profile'?'<div class="note"><b>Protect this account.</b> Only a password guards the members and the site. <button class="link" data-tab="profile">Set up the phone code</button></div>':''}<div><h1>${ABOUT[tab][0]}</h1><p>${ABOUT[tab][1]}</p></div><a class="btn alt" href="./" target="only1its-site">View the site</a></div><div class="panel p-${tab}">${panels[tab]()}</div></div>`;
   const n=body.querySelector('nav'),b=n.querySelector('[aria-pressed=true]');n.scrollLeft=nav;if(b.offsetLeft<n.scrollLeft||b.offsetLeft+b.offsetWidth>n.scrollLeft+n.clientWidth)n.scrollLeft=b.offsetLeft-20;load()};
 const known=!peek&&kept();
 // Has this browser been signed in before? Decides which form shows first
@@ -281,7 +292,8 @@ const draw=()=>{
   $('accBtn').setAttribute('aria-label',user?.admin?'Open the admin site':user?'Account: '+user.username:'Sign in or create an account');$('accBtn').classList.toggle('in',!!user);
   if(asking)return;
   if(!user){body.innerHTML=demoNote+guest[view]();return}
-  if(recovering){body.innerHTML=`<h2>Choose a new password</h2><form id="newPass">${pw('n-pass','New password, 8 characters or more','new-password')}<button class="btn">Save password</button>${msg}</form>`;return}
+  if(recovering&&user.two==='code'){body.innerHTML=codeForm();return}
+  if(recovering){body.innerHTML=`<h2>Choose a new password</h2><form id="newPass">${pw('n-pass','New password, 10 characters or more','new-password')}<button class="btn">Save password</button>${msg}</form>`;return}
   if(user.admin){body.innerHTML=`<h2>Hi ${esc(user.username)}</h2><p>You are an admin. Merch, clips, songs, links and statistics are on the admin site.</p><div class="acts"><button class="btn" data-do="admin">Open the admin site</button><button class="link" data-do="out">Sign out</button></div>${msg}`;return}
   body.innerHTML=`${demoNote}<h2>Hi ${esc(user.username)}</h2><p class="who">${esc(user.email)} <button class="link" data-do="out">Sign out</button></p><div class="panel">${panels.profile()}</div>`;
 };
@@ -296,6 +308,8 @@ const submit={
     const age=new Date().getFullYear()-y-1;if(!(y>=1900&&age>=-1))throw Error('Check your year of birth.');if(age<13){try{sessionStorage.setItem('o1-young','1')}catch{}throw young()}
     if(age<16&&!$('f-parent').checked){$('parent').hidden=false;$('f-parent').focus();throw Error('You need the agreement of your parent or guardian.')}if(!$('f-terms').checked)throw Error('Accept the terms to create an account.');
     const now=await api.signUp(v('f-email'),$('f-pass').value,v('f-user'),{terms:TERMS,age:age<16?'13 to 15, parent agreed':'16 or older'});if(now){await enter();if(user)dlg.close()}else{body.innerHTML='<h2>Check your email</h2><p>Open the link we sent you to finish creating your account. If you do not see it, look in spam.</p><p><button type="button" class="btn" data-view="in">Back to sign in</button></p>'}},
+  async code(){await api.code(v('t-code').replace(/\s/g,''));await enter()},
+  async twoAdd(){await api.code(v('t-code').replace(/\s/g,''),twoNew.id);twoNew=null;user=await api.me();draw();say('The phone code is on. Other devices have to sign in again.')},
   async lost(){await api.reset(v('f-email'));say(live||peek?'If this email has an account, a reset link is on its way.':'Demo: no email was sent.')},
   async rename(){const n=v('r-name');if(n.length<2)throw Error('Use at least 2 characters.');await api.rename(n);user.username=n;draw();say('Name saved.')},
   async newPass(){await api.password($('n-pass').value);const r=recovering;recovering=false;draw();if(r)history.replaceState(null,'',here());say(live||peek?'Password saved.':'Demo: password not changed.')},
@@ -343,11 +357,16 @@ body.addEventListener('click',async e=>{
   if(see||size){b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));if(see){seeAs=see;showView()}else{screenAs=size;fitView()}return}
   if(d==='again'){showView();return}
   if(days){range=+days;$('stats').querySelectorAll('[data-range]').forEach(x=>x.setAttribute('aria-pressed',x===b));loadStats();return}
-  if(w){view=w;draw()}else if(t){tab=t;editing=clipEd=songEd=null;history.pushState(null,'','#'+t);draw();body.querySelector(`[data-tab=${t}]`).focus({preventScroll:true});scrollTo(0,0)}
+  if(w){view=w;draw()}else if(t){tab=t;twoNew=null;editing=clipEd=songEd=null;history.pushState(null,'','#'+t);draw();body.querySelector(`[data-tab=${t}]`).focus({preventScroll:true});scrollTo(0,0)}
   else if(d==='admin')toAdmin();
   else if(d==='retry')start();
   else if(d==='demoAdmin'){if(!page)return toAdmin();mem={email:'admin@example.com',username:'Demo admin',admin:true,owner:true};enter()}
   else if(d==='skip')dlg.close();
+  else if(d==='twoOn'){b.disabled=true;try{twoNew=await api.twoStart();draw();$('t-code').focus()}catch(x){b.disabled=false;say(x.message,true)}}
+  else if(d==='twoCancel'){twoNew=null;draw()}
+  else if(d==='twoOff'){
+    if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Turn off and use only the password?';return}
+    b.disabled=true;try{await api.twoOff();user=await api.me();draw();say('The phone code is off.')}catch(x){b.disabled=false;say(x.message,true)}}
   else if(d==='cancel'){editing=clipEd=songEd=null;draw()}
   else if(d==='editClip'){clipEd=site.data.clips.find(c=>c.id===id);draw();$('c-title').focus()}
   else if(d==='upClip'){const l=sorted(),i=l.findIndex(c=>c.id===id);[l[i-1],l[i]]=[l[i],l[i-1]];body.querySelectorAll('[data-do=upClip]').forEach(x=>x.disabled=true);try{await api.orderClips(l);await api.refresh();draw();say('Order saved.')}catch(x){draw();say(x.message,true)}}
@@ -381,7 +400,7 @@ body.addEventListener('click',async e=>{
   else if(d==='dropNote'){
     if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Delete for good?';return}
     b.disabled=true;try{await api.dropNote(id);await loadNotes();say('Feedback deleted.')}catch(x){b.disabled=false;say(x.message,true)}}
-  else if(d==='out'){try{await api.signOut();user=asks=notes=people=null;find='';view='in';draw()}catch(x){say(x.message,true)}}
+  else if(d==='out'){try{await api.signOut();user=asks=notes=people=twoNew=null;find='';view='in';draw()}catch(x){say(x.message,true)}}
 });
 // The eye shows the password only while it is held down, by finger, mouse or keyboard
 const hide=()=>body.querySelectorAll('.pass').forEach(p=>{p.querySelector('input').type='password';p.classList.remove('seen')}),show=b=>{b.parentNode.querySelector('input').type='text';b.parentNode.classList.add('seen')},eye=e=>e.target.closest('.eye');
@@ -390,7 +409,7 @@ body.addEventListener('mousedown',e=>{if(eye(e))e.preventDefault()});body.addEve
 body.addEventListener('keydown',e=>{const b=eye(e);if(b&&(e.key===' '||e.key==='Enter')){e.preventDefault();show(b)}});body.addEventListener('focusout',e=>{if(eye(e))hide()});
 for(const t of ['pointerup','pointercancel','keyup','blur'])addEventListener(t,hide);dlg.addEventListener('close',hide);
 let ready;const start=()=>ready??=api.boot().then(enter).catch(e=>{ready=null;dlg.classList.toggle('gate',page);body.innerHTML='<h2>'+(page?'The admin site could not open':'Accounts')+'</h2><p></p><button class="btn" data-do="retry">Try again</button>';body.querySelector('p').textContent=e.message});
-if(page){start();addEventListener('popstate',()=>{if(user?.admin){tab=location.hash.slice(1);editing=clipEd=songEd=null;draw()}})}else{
+if(page){start();addEventListener('popstate',()=>{if(user?.admin){twoNew=null;tab=location.hash.slice(1);editing=clipEd=songEd=null;draw()}})}else{
 $('accX').onclick=()=>dlg.close();
 // A click outside the frame closes the window. Not while a message is being written
 let downOut=false;const out=e=>{if(!dlg.open||asking||recovering||e.target!==dlg)return false;const r=dlg.getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom};

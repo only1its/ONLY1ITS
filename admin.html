@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'sha256-CX6cii7mxEEzzbrXCYeWoDl9zICGjHxO8kX6kX9655U=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js; img-src 'self' data: blob: https://vgpymggebvyzgpfnhymr.supabase.co https://i.ytimg.com; media-src blob: https://vgpymggebvyzgpfnhymr.supabase.co; connect-src 'self' https://vgpymggebvyzgpfnhymr.supabase.co https://www.youtube.com; frame-src 'self'">
+<script src="guard.js"></script>
 <title>ONLY1ITS admin</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
@@ -81,6 +83,6 @@ const site=window.site={place:()=>'admin',data:{products:[],clips:[],songs:[],li
     const [links,products,clips,songs]=await Promise.all([get('links?select=key,url,handle'),get('products?select=*&order=created_at.desc'),get('clips?select=*&order=position'),get('songs?select=*&order=position')]),by=Object.fromEntries(links.map(l=>[l.key,l]));site.data={links:site.data.links.map(l=>by[l.key]||l),products,clips,songs}}};
 }
 </script>
-<script src="account.js?v=13"></script>
+<script src="account.js?v=14"></script>
 </body>
 </html>
