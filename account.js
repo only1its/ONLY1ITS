@@ -417,7 +417,7 @@ let from=null;const bar=$('consent'),askChoice=b=>{from=b;$('choiceNow').textCon
 bar.onclick=e=>{const b=e.target.closest('[data-stats]');if(!b)return;choose(b.dataset.stats==='yes');bar.hidden=true;if(from){from.focus();from=null}else arrive()};
 $('choicesBtn').onclick=()=>askChoice($('choicesBtn'));
 const route=()=>{const h=location.hash;if(h==='#choices')askChoice($('choicesBtn'));else if(h==='#your-data')openData();else return;history.replaceState(null,'',location.pathname+location.search)};addEventListener('hashchange',route);
-ident.then(()=>{route();if(live&&choice===null&&!navigator.globalPrivacyControl){if(bar.hidden)askChoice()}else arrive()});
+Promise.all([ident,window.o1intro]).then(()=>{route();if(live&&choice===null&&!navigator.globalPrivacyControl){if(bar.hidden)askChoice()}else arrive()});
 addEventListener('o1',e=>ident.then(()=>record(...e.detail)));
 setInterval(ping,30000);document.addEventListener('visibilitychange',ping);
 }}
