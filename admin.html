@@ -83,6 +83,6 @@ const site=window.site={place:()=>'admin',data:{products:[],clips:[],songs:[],li
     const [links,products,clips,songs]=await Promise.all([get('links?select=key,url,handle'),get('products?select=*&order=created_at.desc'),get('clips?select=*&order=position'),get('songs?select=*&order=position')]),by=Object.fromEntries(links.map(l=>[l.key,l]));site.data={links:site.data.links.map(l=>by[l.key]||l),products,clips,songs}}};
 }
 </script>
-<script src="account.js?v=17"></script>
+<script src="account.js?v=18"></script>
 </body>
 </html>

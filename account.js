@@ -14,6 +14,9 @@ let sb,user=null,view=page?'in':'door',tab='stats',range=1,editing=null,clipEd=n
 
 // ----- Supabase
 const kept=()=>{try{return Object.keys(localStorage).some(k=>/^sb-.*-auth-token$/.test(k))}catch{return false}}; // this browser remembers a member
+// A merch picture of 500 KB becomes one of about 60 KB. If the browser cannot do it, the original goes up
+const lighter=async file=>{try{const p=await createImageBitmap(file),k=Math.min(1,900/p.width),c=document.createElement('canvas');c.width=Math.round(p.width*k);c.height=Math.round(p.height*k);const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(p,0,0,c.width,c.height);
+  const make=t=>new Promise(r=>c.toBlob(b=>r(b?.type===t?b:null),t,.9));const b=await make('image/webp')||(file.type==='image/jpeg'?await make('image/jpeg'):null);return b&&b.size<file.size?b:file}catch{return file}};
 const real={
   async boot(){if(sb)return;
     if(!window.supabase)await new Promise((y,n)=>{const s=document.createElement('script');s.src=LIB;s.integrity=SRI;s.crossOrigin='anonymous';s.onload=y;s.onerror=()=>n(Error('Accounts could not load. Check your connection and try again.'));document.head.append(s)});
@@ -45,7 +48,7 @@ const real={
   async saveLink(key,url,handle){if(!ok(await sb.from('links').update({url,handle}).eq('key',key).select()).length)throw Error('Only an admin can change links.')},
   async saveProduct(id,row,file,old){
     let path;const box=sb.storage.from('products');
-    if(file){path=crypto.randomUUID()+'.'+{'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[file.type];ok(await box.upload(path,file,{contentType:file.type}));row={...row,image_path:path}}
+    if(file){file=await lighter(file);path=crypto.randomUUID()+'.'+{'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[file.type];ok(await box.upload(path,file,{contentType:file.type,cacheControl:'2592000'}));row={...row,image_path:path}}
     try{const q=id?sb.from('products').update(row).eq('id',id):sb.from('products').insert(row);if(!ok(await q.select()).length)throw Error('Only an admin can change merch.')}catch(e){if(path)await box.remove([path]);throw e}
     if(path&&old)await box.remove([old])},
   async drop(p){if(!ok(await sb.from('products').delete().eq('id',p.id).select()).length)throw Error('Only an admin can delete merch.');if(p.image_path)await sb.storage.from('products').remove([p.image_path])},
