@@ -327,13 +327,24 @@ const grown=()=>{if(v('f-user').length<2)throw Error('Choose a username of at le
   const age=new Date().getFullYear()-y-1;if(!(y>=1900&&age>=-1))throw Error('Check your year of birth.');if(age<13){try{sessionStorage.setItem('o1-young','1')}catch{}throw young()}
   if(age<16&&!$('f-parent').checked){$('parent').hidden=false;$('f-parent').focus();throw Error('You need the agreement of your parent or guardian.')}if(!$('f-terms').checked)throw Error('Accept the terms to create an account.');
   return {terms:TERMS,age:age<16?'13 to 15, parent agreed':'16 or older'}};
+let memTries={};const tries={get(){try{return JSON.parse(localStorage.getItem('o1-tries'))||{}}catch{return memTries}},set(t){memTries=t;try{t.at?localStorage.setItem('o1-tries',JSON.stringify(t)):localStorage.removeItem('o1-tries')}catch{}}};
+const restLeft=()=>Math.max(0,Math.min(3600,Math.ceil(((+tries.get().until||0)-Date.now())/1000)||0));
+const guarded=async work=>{if(restLeft())throw Error(REST);try{await work()}catch(x){
+  if(!/invalid_credentials|mfa_verification_failed/.test(x.code)&&!/invalid (login credentials|totp)/i.test(x.message))throw x;
+  const old=tries.get(),keep=Date.now()-(old.at||0)<864e5,t={n:(keep&&old.n||0)+1,level:keep&&old.level||0,at:Date.now()},code=/totp|mfa/i.test(x.code+x.message);
+  if(t.n>=3){t.n=0;t.level++;t.until=Date.now()+Math.min(3600,30*2**(t.level-1))*1000}tries.set(t);
+  throw Error(t.until?REST:(code?'Wrong code. ':'Wrong email or password. ')+(3-t.n===1?'1 try':3-t.n+' tries')+' left before a break.')}};
+const REST='Too many wrong tries. Take a break. It gets longer each time.';
+// The button counts down while the break lasts, also after the page was opened again
+let resting=false;const rest=()=>{const b=body.querySelector('#signIn .btn,#code .btn'),s=restLeft();if(!b){resting=false;return}if(s){resting=true;b.dataset.label??=b.textContent;b.disabled=true;b.textContent='Wait '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');if($('msg').textContent!==REST)say(REST,true)}else if(resting&&b.dataset.label){resting=false;b.disabled=false;b.textContent=b.dataset.label;say('You can try again now.')}};
+setInterval(rest,250);
 const submit={
-  async signIn(){await api.signIn(v('f-email'),$('f-pass').value);if(!page)keepWay('email');await enter(true);if(!page&&user&&!user.admin)dlg.close();record('login')},
+  async signIn(){await guarded(()=>api.signIn(v('f-email'),$('f-pass').value));if(!page)keepWay('email');await enter(true);if(user?.two!=='code')tries.set({});if(!page&&user&&!user.admin)dlg.close();record('login')},
   async signUp(){const agreed=grown();
     const now=await api.signUp(v('f-email'),$('f-pass').value,v('f-user'),agreed);keepWay('email');if(now){await enter();if(user)dlg.close()}else{body.innerHTML=door('<h2>Check your email</h2><p>Open the link we sent you to finish creating your account. If you do not see it, look in spam.</p><p><button type="button" class="btn" data-view="in">Back to sign in</button></p>')}},
   async finish(){let agreed;try{agreed=grown()}catch(x){if(x.young){await api.leave();user=null;view='door';draw()}throw x}
     await api.finish(v('f-user'),agreed);user=await api.me();draw();dlg.close();record('login')},
-  async code(){await api.code(v('t-code').replace(/\s/g,''));await enter()},
+  async code(){await guarded(()=>api.code(v('t-code').replace(/\s/g,'')));tries.set({});await enter()},
   async twoAdd(){await api.code(v('t-code').replace(/\s/g,''),twoNew.id);twoNew=null;user=await api.me();draw();say('The phone code is on. Other devices have to sign in again.')},
   async lost(){await api.reset(v('f-email'));say(live||peek?'If this email has an account, a reset link is on its way.':'Demo: no email was sent.')},
   async rename(){const n=v('r-name');if(n.length<2)throw Error('Use at least 2 characters.');await api.rename(n);user.username=n;draw();say('Name saved.')},
@@ -374,8 +385,8 @@ const submit={
     for(const r of rows){const o=site.data.links.find(l=>l.key===r.key);if(o.url!==r.url||o.handle!==r.handle)await api.saveLink(r.key,r.url,r.handle)}
     await api.refresh();draw();say('Links saved. They are live on the site.')}
 };
-const enter=async fresh=>{user=await api.me();if(user&&!page)try{const w=sessionStorage.getItem('o1-way');if(w){sessionStorage.removeItem('o1-way');keepWay(w);fresh=true}}catch{}if(!page&&fresh&&user?.admin&&!recovering&&live)return toAdmin();if(page&&user?.admin){await site.refresh();tab=location.hash.slice(1)}editing=clipEd=songEd=null;if(user&&!peek)try{localStorage.setItem('o1-member','1')}catch{}draw();if(!page&&user?.fill&&!asking)Promise.resolve(window.o1intro).then(open)};
-body.addEventListener('submit',async e=>{e.preventDefault();hide();const b=e.target.querySelector('.btn');if(b.disabled)return;b.disabled=true;say('One moment.');try{try{await (ready??=api.boot())}catch(x){ready=null;throw x}await submit[e.target.id]()}catch(x){say(x.message||'Something went wrong. Try again.',true)}finally{b.disabled=false}});
+const enter=async fresh=>{user=await api.me();if(user&&!page)try{const w=sessionStorage.getItem('o1-way');if(w){sessionStorage.removeItem('o1-way');keepWay(w);fresh=true}}catch{}if(!page&&fresh&&user?.admin&&!recovering&&live)return toAdmin();if(page&&user?.admin){await site.refresh();tab=location.hash.slice(1)}editing=clipEd=songEd=null;if(user&&!peek)try{localStorage.setItem('o1-member','1')}catch{}draw();if(!page&&user?.fill&&!asking)open()};
+body.addEventListener('submit',async e=>{e.preventDefault();hide();const b=e.target.querySelector('.btn');if(b.disabled)return;b.disabled=true;say('One moment.');try{try{await (ready??=api.boot())}catch(x){ready=null;throw x}await submit[e.target.id]()}catch(x){say(x.message||'Something went wrong. Try again.',true)}finally{b.disabled=false;rest()}});
 body.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;const {view:w,tab:t,do:d,id,range:days,see,screen:size,kind}=b.dataset;
   if(kind!==undefined){noteKind=kind;$('notes').innerHTML=notesView();body.querySelector(`[data-kind="${kind}"]`)?.focus();return}
@@ -467,7 +478,7 @@ let from=null;const bar=$('consent'),askChoice=b=>{from=b;$('choiceNow').textCon
 bar.onclick=e=>{const b=e.target.closest('[data-stats]');if(!b)return;choose(b.dataset.stats==='yes');bar.hidden=true;if(from){from.focus();from=null}else arrive()};
 $('choicesBtn').onclick=()=>askChoice($('choicesBtn'));
 const route=()=>{const h=location.hash;if(h==='#choices')askChoice($('choicesBtn'));else if(h==='#your-data')openData();else return;history.replaceState(null,'',location.pathname+location.search)};addEventListener('hashchange',route);
-Promise.all([ident,window.o1intro]).then(()=>{route();
+ident.then(()=>{route();
   // Google, Apple or an email link sent the visitor back with a problem
   if(!user&&/error(_description)?=/.test(location.hash+location.search)){let w;try{w=sessionStorage.getItem('o1-way');sessionStorage.removeItem('o1-way')}catch{}history.replaceState(null,'',location.pathname);view=w?'door':'in';draw();open();say(w?'That did not work, or it was cancelled. Try again or use another way.':'This link is no longer valid. Sign in, or ask for a new link.',true);return}
   if(user?.fill)return;if(live&&choice===null&&!navigator.globalPrivacyControl){if(bar.hidden)askChoice()}else arrive()});
