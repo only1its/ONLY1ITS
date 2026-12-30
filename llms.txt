@@ -2,7 +2,7 @@
 
 > Official website of Only1its, a Moroccan streamer, live on Kick and Twitch.
 
-The site shows whether a stream is live and has clips, songs, three quick browser games, the live chat, merch, member accounts and a collab request form.
+The site shows whether a stream is live and has clips, songs, a player for the live stream, the live chat, merch, member accounts and a collab request form.
 
 ## Official links
 

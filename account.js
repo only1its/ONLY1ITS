@@ -229,7 +229,7 @@ const songForm=s=>`<form id="song"><h3>${s.id?'Edit '+esc(s.title):'Add a song'}
 // Opens the song in the browser: proves it plays, and gives its length
 const songLength=f=>new Promise((y,n)=>{const a=new Audio(),u=URL.createObjectURL(f),end=g=>{clearTimeout(t);a.onerror=a.onloadedmetadata=null;URL.revokeObjectURL(u);g()},bad=()=>end(()=>n(Error('This song does not play in the browser. Export it as MP3 and try again.'))),t=setTimeout(bad,20000);
   a.preload='metadata';a.onerror=bad;a.onloadedmetadata=()=>end(()=>y(isFinite(a.duration)?Math.round(a.duration):0));a.src=u});
-const PLACE={top:'the top of the page',clips:'Clips',songs:'Songs',play:'the games',merch:'Merch',links:'Links'};
+const PLACE={top:'the top of the page',clips:'Clips',songs:'Songs',play:'the live player',merch:'Merch',links:'Links'};
 const DID={visit:d=>'came in'+(d&&d!=='Direct'?' from '+d:''),section:d=>'looked at '+d,clip:d=>'played the clip '+d,song:d=>'played the song '+d,game:d=>'finished '+d,merch:d=>'tried '+d,order:d=>'opened the order link for '+d,link:d=>'opened '+d,chat:()=>'opened the chat',logo:()=>'tapped the logo',login:()=>'signed in',joined:()=>'created an account'};
 const TYPE={clip:'Clip',song:'Song',merch:'Merch',order:'Order link',link:'Link'};
 const who=x=>`<b>${x.name?esc(x.name):'Visitor '+esc(x.tag).toUpperCase()}</b>`,num=n=>(+n).toLocaleString('en-US');
