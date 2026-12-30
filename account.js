@@ -25,7 +25,7 @@ const real={
     const [p,a]=await Promise.all([sb.from('profiles').select('username').eq('id',u.id).maybeSingle(),sb.from('admins').select('*').eq('user_id',u.id).maybeSingle()]);
     if(!ok(p)&&!ok(a)){await sb.auth.signOut({scope:'local'});return null} // the account was deleted
     return {id:u.id,email:u.email,username:p.data?.username||'viewer',admin:!!ok(a),owner:!!a.data?.owner}},
-  async signUp(email,password,username){return !!ok(await sb.auth.signUp({email,password,options:{data:{username},emailRedirectTo:here()}})).session},
+  async signUp(email,password,username,agreed){return !!ok(await sb.auth.signUp({email,password,options:{data:{username,...agreed},emailRedirectTo:here()}})).session},
   async signIn(email,password){ok(await sb.auth.signInWithPassword({email,password}))},
   async signOut(){ok(await sb.auth.signOut({scope:'local'}))},
   async reset(email){ok(await sb.auth.resetPasswordForEmail(email,{redirectTo:here()}))},
@@ -63,6 +63,8 @@ const real={
   async dropMember(who){ok(await sb.rpc('member_delete',{who}))},
   async addAdmin(mail){ok(await sb.rpc('admin_add',{mail}))},
   async dropAdmin(who){ok(await sb.rpc('admin_remove',{who}))},
+  async myData(){return ok(await sb.rpc('my_data'))},
+  async leave(){ok(await sb.rpc('my_account_delete'));await sb.auth.signOut({scope:'local'})},
   async sendNote(r){ok(await sb.rpc('feedback_send',r))},
   async notes(){return ok(await sb.from('feedback').select('*').order('at',{ascending:false}))},
   async doneNote(id,done){if(!ok(await sb.from('feedback').update({done}).eq('id',id).select()).length)throw Error('Only an admin can change feedback.')},
@@ -98,7 +100,7 @@ const demo={
     const count=l=>Object.values(l.reduce((o,e)=>{const k=e.kind+e.detail;(o[k]??={...e,n:0}).n++;return o},{})).sort((a,b)=>b.n-a.n),h=new Date().getHours(),d=new Date(),day=[d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-');
     return {online_total:1,online:[{name:mem?.username,tag:VID.slice(0,4),device,section:site.place(),since:opened}],visitors:1,visits:1,actions:seenHere.filter(e=>!/visit|section/.test(e.kind)).length,accounts:0,
       series:Array.from({length:24},(_,i)=>({t:`${day}T${String(i).padStart(2,'0')}:00`,n:i===h?1:0})),top:count(seenHere.filter(e=>/clip|song|merch|order|link/.test(e.kind))).slice(0,8),sources:[{name:source,n:1}],feed:[...seenHere].reverse().slice(0,60),members_total:0,members:[]}},
-  async admins(){return team},async people(){return {total:0,members:[]}},async dropMember(){},
+  async admins(){return team},async people(){return {total:0,members:[]}},async dropMember(){},async myData(){return {email:mem.email,username:mem.username}},async leave(){mem=null},
   async addAdmin(email){if(team.some(a=>a.email===email))throw Error('This person is already an admin.');team=[...team,{id:crypto.randomUUID(),email,username:email.split('@')[0],owner:false}]},
   async dropAdmin(id){team=team.filter(a=>a.id!==id)},
   async sendNote(r){box=[{id:crypto.randomUUID(),at:new Date().toISOString(),user_id:mem?'1':null,name:mem?.username||r.who,kind:r.what,stars:r.rating,message:r.body,done:false},...box]},async notes(){return box},
@@ -110,15 +112,19 @@ const demo={
 const api=live?real:demo;
 
 // ----- Statistics: a random number stands for this browser. No name, email or IP is sent along
-let VID;try{VID=localStorage.getItem('o1-id')}catch{}
-if(!/^[0-9a-f-]{36}$/.test(VID||'')){VID=crypto.randomUUID();try{localStorage.setItem('o1-id',VID)}catch{}}
+// Only after a yes in the privacy choices. The answer is asked again after 180 days
+let choice=null;try{const c=JSON.parse(localStorage.getItem('o1-consent'));if(c?.v===1&&Date.now()-c.at<180*864e5)choice=!!c.stats}catch{}
+let VID;try{if(choice)VID=localStorage.getItem('o1-id');else localStorage.removeItem('o1-id')}catch{}
+const newId=()=>{VID=crypto.randomUUID();if(choice&&!page)try{localStorage.setItem('o1-id',VID)}catch{}};if(!/^[0-9a-f-]{36}$/.test(VID||''))newId();
+const choose=yes=>{const was=choice;choice=yes;try{localStorage.setItem('o1-consent',JSON.stringify({v:1,stats:yes,at:Date.now()}));if(yes)localStorage.setItem('o1-id',VID);else localStorage.removeItem('o1-id')}catch{}
+  if(yes){if(!was)record('visit')}else if(was){const v=VID;newId();fetch(cfg.url+'/rest/v1/rpc/track_forget',{method:'POST',keepalive:true,headers:{apikey:cfg.key,'content-type':'application/json'},body:JSON.stringify({v})}).catch(()=>{})}};
 const device=/iPad|Tablet/i.test(navigator.userAgent)?'Tablet':/Mobi|Android/i.test(navigator.userAgent)?'Phone':'Computer';
 let source='Direct';try{const from=new URL(document.referrer).hostname.replace(/^www\./,'');if(from!==location.hostname.replace(/^www\./,''))source=from}catch{}
 const last={};
-const record=async(k,d='')=>{if(page)return;
+const record=async(k,d='')=>{if(page||live&&!choice)return;
   if(k!=='ping'){const key=k+d,t=Date.now();if(t-(last[key]||0)<5000)return;last[key]=t} // double taps count once
   if(!live){if(k!=='ping')seenHere.push({at:new Date().toISOString(),name:mem?.username,tag:VID.slice(0,4),kind:k,detail:k==='visit'?source:d});return}
-  try{const s=sb&&(await sb.auth.getSession()).data.session;
+  try{const s=sb&&(await sb.auth.getSession()).data.session;if(!choice)return;
     await fetch(cfg.url+'/rest/v1/rpc/track',{method:'POST',keepalive:true,headers:{apikey:cfg.key,'content-type':'application/json',...(s?{authorization:'Bearer '+s.access_token}:{})},body:JSON.stringify({v:VID,k,d,dev:device,src:source,sec:site.place()})})}catch{}};
 const ping=()=>{if(live&&!document.hidden)record('ping')};
 
@@ -128,10 +134,14 @@ const pw=(id,label,auto)=>`<div class="pass">${field(id,label,`type="password" a
 const mail=v=>field('f-email','Email','type="email" autocomplete="email" required',v);
 const msg='<p id="msg" role="status"></p>';
 const demoNote=live?'':peek?'<div class="note"><b>User view.</b> Nothing you do here is sent or saved.</div>':'<div class="note"><b>Demo mode.</b> Nothing is saved, so use made-up details. <button type="button" class="link" data-do="demoAdmin">Open the admin panel</button></div>';
-const doors=()=>`<div class="tabs">${[['in','Sign in'],['up','Create account']].map(([k,l])=>`<button type="button" class="tab" data-view="${k}" aria-pressed="${k===view}">${l}</button>`).join('')}</div>`,why='<p>Create a free account or sign in.</p>';
+const doors=()=>`<div class="tabs">${[['in','Sign in'],['up','Create account']].map(([k,l])=>`<button type="button" class="tab" data-view="${k}" aria-pressed="${k===view}">${l}</button>`).join('')}</div>`,why='<p>An account is free and optional. You can use the site without one.</p>';
+const TERMS='2026-12-30'; // the version people accept. Change it together with the date in terms.html
 const guest={
   in:()=>`<h2>Welcome to ONLY1ITS</h2>${why}${doors()}<form id="signIn">${mail()}${pw('f-pass','Password','current-password')}<button class="btn">Sign in</button>${msg}</form><p><button class="link" data-view="lost">Forgot password</button></p>`,
-  up:()=>`<h2>Welcome to ONLY1ITS</h2>${why}${doors()}<form id="signUp">${field('f-user','Username','autocomplete="nickname" required minlength="2" maxlength="24"')}${mail()}${pw('f-pass','Password, 8 characters or more','new-password')}<p class="who">The admins of this site can see your email. Other visitors cannot.</p><button class="btn">Create account</button>${msg}</form>`,
+  up:()=>`<h2>Welcome to ONLY1ITS</h2>${why}${doors()}<form id="signUp">${field('f-user','Username','autocomplete="nickname" required minlength="2" maxlength="24"')}${mail()}${pw('f-pass','Password, 8 characters or more','new-password')}${field('f-year','Year of birth','type="number" inputmode="numeric" autocomplete="bday-year" required min="1900" max="'+new Date().getFullYear()+'"')}<p class="who">We only check your age with it now. Your year of birth is not saved.</p>
+    <label class="tick" id="parent" hidden><input type="checkbox" id="f-parent"><span>My parent or guardian knows about this account and agrees to it.</span></label>
+    <label class="tick"><input type="checkbox" id="f-terms" required><span>I accept the <a href="terms.html" target="_blank" rel="noopener">terms of service</a> and I have read the <a href="privacy.html" target="_blank" rel="noopener">privacy policy</a>.</span></label>
+    <p class="who">The admins of this site can see your email. Other visitors cannot.</p><button class="btn">Create account</button>${msg}</form>`,
   lost:()=>`<h2>Reset your password</h2><form id="lost">${mail()}<button class="btn">Send reset link</button>${msg}</form><p><button class="link" data-view="in">Back to sign in</button></p>`
 };
 const productForm=p=>`<form id="product"><h3>${p.id?'Edit '+esc(p.name):'Add a piece'}</h3>
@@ -198,9 +208,13 @@ const collabForm=()=>`<h2>Want to collab?</h2><form id="collabForm">${field('k-n
   <label for="k-kind">You are a<select id="k-kind">${['Streamer','Creator','Brand','Other'].map(k=>`<option>${k}</option>`).join('')}</select></label>
   ${field('k-contact','Email or social account, to answer you','required minlength="3" maxlength="120" placeholder="name@example.com or @yourname on Instagram"',user?.email)}
   <label for="k-text">Your idea<textarea id="k-text" rows="5" required minlength="10" maxlength="1000"></textarea></label>
-  <p class="who">Only the admins of this site can read this.</p><button class="btn">Send request</button>${msg}</form>`;
-const fresh=()=>(asks||[]).filter(x=>!x.done).length,askTab=()=>'Collabs'+(fresh()?` (${fresh()})`:'');
-const asksView=()=>asks===null?'<p>Loading the requests.</p>':[...asks].sort((a,b)=>a.done-b.done).map(x=>`<div class="ask ${x.done?'done':''}"><div><b>${esc(x.name)}</b> <small>${esc(x.kind)}, ${clock(x.at)}${x.done?', done':''}</small></div><p>${esc(x.message)}</p><div>Answer on: ${/^[^\s@<>"?&]+@[^\s@<>"?&]+\.[a-z]{2,}$/i.test(x.contact)?`<a href="mailto:${esc(x.contact)}">${esc(x.contact)}</a>`:`<b>${esc(x.contact)}</b>`}</div><div class="acts"><button class="link" data-do="doneAsk" data-id="${esc(x.id)}">${x.done?'Mark as new':'Mark as done'}</button><button class="link" data-do="dropAsk" data-id="${esc(x.id)}">Delete</button></div></div>`).join('')||'<p>No requests yet. They show here when someone uses the collab form.</p>';
+  <p class="who">Only the admins of this site can read this. It is deleted after 12 months. Under 16? Ask a parent before you send your contact. See the <a href="privacy.html" target="_blank" rel="noopener">privacy policy</a>.</p><button class="btn">Send request</button>${msg}</form>`;
+// Copy, correction or deletion of data, for people without an account too
+const dataForm=()=>`<h2>Your data</h2><p>${user&&!user.admin?'In your account you can download your data or delete everything right away. For anything else, write here.':'Have an account? Sign in to download your data or delete everything right away. No account? Write here.'}</p><form id="dataForm"><label for="d-kind">What do you want?<select id="d-kind">${['Delete my data','Send me a copy of my data','Correct my data','Another question about my data'].map(k=>`<option>${k}</option>`).join('')}</select></label>
+  ${field('d-name','Your name','autocomplete="name" required minlength="2" maxlength="60"',user?.username)}${field('d-contact','Email or social account, to find your data and answer you','required minlength="3" maxlength="120"',user?.email)}
+  <label for="d-text">Details, optional<textarea id="d-text" rows="3" maxlength="900"></textarea></label><p class="who">Only the admins of this site can read this. See the <a href="privacy.html" target="_blank" rel="noopener">privacy policy</a>.</p><button class="btn">Send request</button>${msg}</form>`;
+const fresh=()=>(asks||[]).filter(x=>!x.done).length,askTab=()=>'Requests'+(fresh()?` (${fresh()})`:'');
+const asksView=()=>asks===null?'<p>Loading the requests.</p>':[...asks].sort((a,b)=>a.done-b.done).map(x=>`<div class="ask ${x.done?'done':''}"><div><b>${esc(x.name)}</b> <small>${esc(x.kind)}, ${clock(x.at)}${x.done?', done':''}</small></div><p>${esc(x.message)}</p><div>Answer on: ${/^[^\s@<>"?&]+@[^\s@<>"?&]+\.[a-z]{2,}$/i.test(x.contact)?`<a href="mailto:${esc(x.contact)}">${esc(x.contact)}</a>`:`<b>${esc(x.contact)}</b>`}</div><div class="acts"><button class="link" data-do="doneAsk" data-id="${esc(x.id)}">${x.done?'Mark as new':'Mark as done'}</button><button class="link" data-do="dropAsk" data-id="${esc(x.id)}">Delete</button></div></div>`).join('')||'<p>No requests yet. They show here when someone uses the collab form or asks about their data.</p>';
 const loadAsks=async()=>{let bad='';try{asks=await api.collabs()}catch(e){bad=/collabs|schema cache/.test(e.message||'')?'The collab requests are not installed yet. Run collabs.sql in Supabase.':e.message||'The requests could not load.'}
   const t=body.querySelector('[data-tab=collabs]');if(t)t.querySelector('span').textContent=askTab();if($('asks')){if(bad)$('asks').innerHTML=`<p class="bad">${esc(bad)}</p>`;else $('asks').innerHTML=asksView()}};
 // ----- Feedback: opinions, ideas and problems. Anyone sends, only admins read
@@ -209,7 +223,7 @@ const star='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 6.500 7
 const noteForm=()=>`<h2>What do you think?</h2><form id="noteForm"><label for="n-kind">This is about<select id="n-kind">${Object.entries(ABOUTS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></label>
   <fieldset class="stars"><legend>Your rating of the site, optional</legend>${[1,2,3,4,5].map(n=>`<label><input type="radio" name="n-stars" value="${n}" aria-label="${n} of 5 stars">${star}</label>`).join('')}</fieldset>
   <label for="n-text">Your message<textarea id="n-text" rows="5" required minlength="3" maxlength="1000" placeholder="What you like, what is missing, what to add"></textarea></label>
-  ${user?`<p class="who">Sent as ${esc(user.username)}. Only the admins of this site can read this.</p>`:`${field('n-name','Your name, optional','autocomplete="nickname" maxlength="40"')}<p class="who">Only the admins of this site can read this.</p>`}<button class="btn">Send</button>${msg}</form>`;
+  ${user?`<p class="who">Sent as ${esc(user.username)}. Only the admins of this site can read this. It is deleted after 12 months.</p>`:`${field('n-name','Your name, optional','autocomplete="nickname" maxlength="40"')}<p class="who">Only the admins of this site can read this. It is deleted after 12 months.</p>`}<button class="btn">Send</button>${msg}</form>`;
 const noteTab=()=>{const n=(notes||[]).filter(x=>!x.done).length;return 'Feedback'+(n?` (${n})`:'')};
 const notesView=()=>{if(notes===null)return '<p>Loading the feedback.</p>';if(!notes.length)return '<p>No feedback yet. It shows here when someone uses the form on the site.</p>';
   const rated=notes.filter(x=>x.stars),l=notes.filter(x=>!noteKind||x.kind===noteKind).sort((a,b)=>a.done-b.done);
@@ -224,22 +238,22 @@ const peopleRows=()=>{const s=find.toLowerCase(),l=people.members.filter(x=>[x.n
 const peopleView=()=>people===null?'<p>Loading the members.</p>':`<div class="list">${msg}${field('m-find','Search by name or email','type="search" autocomplete="off"',find)}<h3>Members <small class="who">${num(people.total)} in total</small></h3><div id="found">${peopleRows()}</div></div>`;
 const loadPeople=async()=>{let bad='';try{people=await api.people()}catch(e){bad=/admin_members|schema cache/.test(e.message||'')?'The members page is not installed yet. Run members.sql in Supabase.':e.message||'The members could not load.'}
   const p=body.querySelector('.p-members');if(p&&document.activeElement?.id!=='m-find')p.innerHTML=bad?`<p class="bad">${esc(bad)}</p>`:peopleView()};
-body.addEventListener('input',e=>{if(e.target.id==='m-find'){find=e.target.value.trim();$('found').innerHTML=peopleRows()}});
+body.addEventListener('input',e=>{if(e.target.id==='f-year'){const a=new Date().getFullYear()-e.target.value-1;$('parent').hidden=!(a>=13&&a<16)}if(e.target.id==='m-find'){find=e.target.value.trim();$('found').innerHTML=peopleRows()}});
 const panels={
   members:()=>peopleView(),
   feedback:()=>`<div class="list">${msg}<div class="list" id="notes">${notesView()}</div></div>`,
   view:()=>`<div class="viewbar">${pick('Person',[['guest','Visitor'],['member','Member']],seeAs)}${pick('Screen',[['phone','Phone'],['computer','Computer']],screenAs)}<button class="link" data-do="again">Start again</button></div><div class="stage"><div><iframe id="userView" title="The site as other people see it" allow="autoplay; fullscreen"></iframe></div></div>`,
-  collabs:()=>`<div class="list"><h3>Collab requests</h3>${msg}<div class="list" id="asks">${asksView()}</div></div>`,
+  collabs:()=>`<div class="list"><h3>Collab and data requests</h3>${msg}<div class="list" id="asks">${asksView()}</div></div>`,
   admins:()=>`<form id="admin"><h3>Add an admin</h3><p>An admin can add, change and delete merch, clips, songs and links, see the stats and the members with their email, and read feedback and collab requests. Only you can add or remove admins and delete accounts.</p>${field('a-mail','Email of their account on this site','type="email" autocomplete="off" required maxlength="254"')}<button class="btn">Add admin</button>${msg}</form><div class="list"><h3>Admins now</h3><ul class="rows" id="admins"><li>Loading the admins.</li></ul></div>`,
   stats:()=>'<div id="stats"><p>Loading the statistics.</p></div>',
   songs:()=>`${songForm(songEd||{})}<div class="list"><h3>Songs in order</h3>${songsNow().map((s,i)=>`<div class="line clipline">${site.songPic(s)?`<img src="${esc(site.songPic(s))}" alt="">`:'<span class="noimg">No cover</span>'}<div><b>${esc(s.title)}</b><br>${esc(s.artist)}${site.yt(s.audio_path)?`${s.artist?', ':''}YouTube`:''}</div><div class="acts">${i?`<button class="link" data-do="upSong" data-id="${esc(s.id)}">Move up</button>`:''}<button class="link" data-do="editSong" data-id="${esc(s.id)}">Edit</button><button class="link" data-do="dropSong" data-id="${esc(s.id)}">Delete</button></div></div>`).join('')||'<p>No songs yet. Until you add one, visitors see that songs are on the way.</p>'}</div>`,
   clips:()=>`${clipForm(clipEd||{})}<div class="list"><h3>Clips in order</h3>${sorted().map((c,i)=>`<div class="line clipline">${c.poster_path?`<img src="${esc(site.media(c.poster_path))}" alt="">`:'<span class="noimg">No picture</span>'}<b>${esc(c.title)}</b><div class="acts">${i?`<button class="link" data-do="upClip" data-id="${esc(c.id)}">Move up</button>`:''}<button class="link" data-do="editClip" data-id="${esc(c.id)}">Edit</button><button class="link" data-do="dropClip" data-id="${esc(c.id)}">Delete</button></div></div>`).join('')||'<p>No clips. The section is hidden until you add one.</p>'}</div>`,
   products:()=>`${productForm(editing||{status:'soon'})}<div class="list"><h3>On the site now</h3>${site.data.products.map(p=>`<div class="line">${p.image_path?`<img src="${esc(site.image(p))}" alt="">`:'<span class="noimg">No photo</span>'}<div><b>${esc(p.name)}</b><br>${esc(site.price(p))} ${STATUS[p.status]}</div><button class="link" data-do="edit" data-id="${esc(p.id)}">Edit</button><button class="link" data-do="drop" data-id="${esc(p.id)}">Delete</button></div>`).join('')||'<p>No merch yet. Until you add a piece, visitors see the design ideas.</p>'}</div>`,
   links:()=>`<form id="links-form"><h3>Channel links</h3>${site.data.links.map(l=>`<div class="two">${field('l-'+l.key,NAMES[l.key]+' link','type="url" required maxlength="300"',l.url)}${field('h-'+l.key,'Text shown','required maxlength="40"',l.handle)}</div>`).join('')}<button class="btn">Save links</button>${msg}</form>`,
-  profile:()=>`<form id="rename"><h3>Your name</h3>${field('r-name','Username','required minlength="2" maxlength="24"',user.username)}<button class="btn">Save name</button>${msg}</form><form id="newPass"><h3>Change password</h3>${pw('n-pass','New password, 8 characters or more','new-password')}<button class="btn">Save password</button></form>`
+  profile:()=>`<form id="rename"><h3>Your name</h3>${field('r-name','Username','required minlength="2" maxlength="24"',user.username)}<button class="btn">Save name</button>${msg}</form><form id="newPass"><h3>Change password</h3>${pw('n-pass','New password, 8 characters or more','new-password')}<button class="btn">Save password</button></form>${user.admin?'':`<div class="list"><h3>Your data</h3><p>Download everything the site keeps about you, or delete your account with your feedback and statistics. Deleting cannot be undone.</p><div class="acts"><button class="link" data-do="myData">Download my data</button><button class="link" data-do="leave">Delete my account</button></div></div>`}`
 };
 const ICON={members:'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-5 3-7 7-7s7 2 7 7M16 3.500a4 4 0 010 7.500M18 14.500c2.500.8 4 2.800 4 6.500',feedback:'M3 4h18v13H11l-5 4v-4H3zM8 9h8M8 12.500h5',view:'M2 12s3.600-6.500 10-6.500S22 12 22 12s-3.600 6.500-10 6.500S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z',stats:'M4 20V11M10 20V4M16 20v-7M21 20H2',collabs:'M3 5h18v14H3zM3 6l9 7 9-7',products:'M8 3L3 6l2 5 2-1v11h10V10l2 1 2-5-5-3q-4 4-8 0z',clips:'M3 4h18v16H3zM10 8.500l6 3.500-6 3.500z',songs:'M9 18V5l11-2v13M9 18a3 3 0 11-3-3 3 3 0 013 3zM20 16a3 3 0 11-3-3 3 3 0 013 3z',links:'M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1',admins:'M12 2l8 3v6c0 6-4 9-8 11-4-2-8-5-8-11V5zM9 12l2 2 4-4',profile:'M12 12a4.500 4.500 0 100-9 4.500 4.500 0 000 9zM4 21c0-5 4-7 8-7s8 2 8 7'};
-const ABOUT={members:['Members','Name and email of everyone with an account. Only admins see this, so keep it private.'],feedback:['Feedback','What users think, what is wrong and what they want added. Only admins see it.'],view:['User view','The site as other people see it. Your own account is left out, and nothing you do in it is sent or saved.'],stats:['Overview','Who is on the site and what they do. It updates by itself.'],collabs:['Collab requests','Sent from the form on the site. Only admins see them.'],products:['Merch','Every piece here shows on the site as soon as you save it.'],clips:['Clips','Visitors see them in this order.'],songs:['Songs','Visitors see them in this order.'],links:['Links','Used everywhere on the site, also for live status and chat.'],admins:['Admins','Who can open this admin site.'],profile:['Your account','Your name and password.']};
+const ABOUT={members:['Members','Name and email of everyone with an account. Only admins see this, so keep it private.'],feedback:['Feedback','What users think, what is wrong and what they want added. Only admins see it.'],view:['User view','The site as other people see it. Your own account is left out, and nothing you do in it is sent or saved.'],stats:['Overview','Who is on the site and what they do. It updates by itself.'],collabs:['Requests','Collab ideas, and people asking about their data. Answer a data request within 30 days. Only admins see them.'],products:['Merch','Every piece here shows on the site as soon as you save it.'],clips:['Clips','Visitors see them in this order.'],songs:['Songs','Visitors see them in this order.'],links:['Links','Used everywhere on the site, also for live status and chat.'],admins:['Admins','Who can open this admin site.'],profile:['Your account','Your name and password.']};
 const tabs=()=>({stats:'Overview',view:'User view',members:'Members',feedback:noteTab(),collabs:askTab(),products:'Merch',clips:'Clips',songs:'Songs',links:'Links',...(user.owner?{admins:'Admins'}:{}),profile:'Your account'});
 const load=()=>{if(tab==='members')loadPeople();if(tab==='view')showView();if(tab==='stats')loadStats();if(tab==='admins')loadAdmins();if(asks===null||tab==='collabs')loadAsks();if(notes===null||tab==='feedback')loadNotes()};
 let seeAs='guest',screenAs=innerWidth<861?'phone':'computer';
@@ -278,7 +292,10 @@ const https=s=>{let u;try{u=new URL(s)}catch{}if(u?.protocol!=='https:'||/[\s"<>
 
 const submit={
   async signIn(){await api.signIn(v('f-email'),$('f-pass').value);await enter(true);if(!page&&user&&!user.admin)dlg.close();record('login')},
-  async signUp(){if(v('f-user').length<2)throw Error('Choose a username of at least 2 characters.');const now=await api.signUp(v('f-email'),$('f-pass').value,v('f-user'));if(now){await enter();if(user)dlg.close()}else{body.innerHTML='<h2>Check your email</h2><p>Open the link we sent you to finish creating your account. If you do not see it, look in spam.</p><p><button type="button" class="btn" data-view="in">Back to sign in</button></p>'}},
+  async signUp(){if(v('f-user').length<2)throw Error('Choose a username of at least 2 characters.');const y=+v('f-year'),young=()=>Error('You need to be at least 13 to have an account. Everything else on the site is open to you.');let no;try{no=sessionStorage.getItem('o1-young')}catch{}if(no)throw young();
+    const age=new Date().getFullYear()-y-1;if(!(y>=1900&&age>=-1))throw Error('Check your year of birth.');if(age<13){try{sessionStorage.setItem('o1-young','1')}catch{}throw young()}
+    if(age<16&&!$('f-parent').checked){$('parent').hidden=false;$('f-parent').focus();throw Error('You need the agreement of your parent or guardian.')}if(!$('f-terms').checked)throw Error('Accept the terms to create an account.');
+    const now=await api.signUp(v('f-email'),$('f-pass').value,v('f-user'),{terms:TERMS,age:age<16?'13 to 15, parent agreed':'16 or older'});if(now){await enter();if(user)dlg.close()}else{body.innerHTML='<h2>Check your email</h2><p>Open the link we sent you to finish creating your account. If you do not see it, look in spam.</p><p><button type="button" class="btn" data-view="in">Back to sign in</button></p>'}},
   async lost(){await api.reset(v('f-email'));say(live||peek?'If this email has an account, a reset link is on its way.':'Demo: no email was sent.')},
   async rename(){const n=v('r-name');if(n.length<2)throw Error('Use at least 2 characters.');await api.rename(n);user.username=n;draw();say('Name saved.')},
   async newPass(){await api.password($('n-pass').value);const r=recovering;recovering=false;draw();if(r)history.replaceState(null,'',here());say(live||peek?'Password saved.':'Demo: password not changed.')},
@@ -286,6 +303,7 @@ const submit={
     const f=$('p-img').files[0],buy=v('p-buy');if(!v('p-name'))throw Error('Give the piece a name.');
     if(f&&!['image/jpeg','image/png','image/webp'].includes(f.type))throw Error('Use a JPG, PNG or WebP photo.');if(f&&f.size>5242880)throw Error('This photo is over 5 MB. Use a smaller one.');
     const row={name:v('p-name'),description:v('p-desc'),price:v('p-price')===''?null:+v('p-price'),sizes:v('p-sizes'),status:$('p-status').value,buy_url:buy?https(buy):null},was=!!editing;
+    if(row.status==='available'&&row.price===null)throw Error('Give the price. People must see it before they order.');
     await api.saveProduct(editing?.id,row,f,editing?.image_path);editing=null;await api.refresh();draw();say(was?'Changes saved.':'Added. It is on the site now.')},
   async clip(){
     const f=$('c-file').files[0],url=v('c-url'),old=clipEd;if(!v('c-title'))throw Error('Give the clip a title.');if(!old&&!f)throw Error('Choose a video.');
@@ -308,6 +326,9 @@ const submit={
   async collabForm(){
     const r={who:v('k-name'),what:$('k-kind').value,reach:v('k-contact'),body:v('k-text')};if(r.who.length<2)throw Error('Write your name.');if(r.reach.length<3)throw Error('Write an email or a social account.');if(r.body.length<10)throw Error('Say a bit more about your idea.');
     await api.sendCollab(r);body.innerHTML='<h2>Request sent</h2><p>Thanks. If it fits, the answer comes on the contact you gave.</p><p><button type="button" class="btn" data-do="skip">Back to the site</button></p>';asks=null},
+  async dataForm(){
+    const r={who:v('d-name'),what:'Data request',reach:v('d-contact'),body:$('d-kind').value+'. '+v('d-text')};if(r.who.length<2)throw Error('Write your name.');if(r.reach.length<3)throw Error('Write an email or a social account.');
+    await api.sendCollab(r);body.innerHTML='<h2>Request sent</h2><p>The answer comes on the contact you gave, within 30 days.</p><p><button type="button" class="btn" data-do="skip">Back to the site</button></p>';asks=null},
   async admin(){const m=v('a-mail');await api.addAdmin(m);$('a-mail').value='';await loadAdmins();say(m+' is an admin now. When they sign in on the site, the admin site opens.')},
   async 'links-form'(){
     const rows=site.data.links.map(l=>({key:l.key,url:https(v('l-'+l.key)),handle:v('h-'+l.key)}));if(rows.some(r=>!r.handle))throw Error('Fill in the text shown for every link.');
@@ -348,6 +369,10 @@ body.addEventListener('click',async e=>{
   else if(d==='dropMember'){
     if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Delete for good?';b.removeAttribute('aria-label');return}
     const x=people.members.find(m=>m.id===id);b.disabled=true;try{await api.dropMember(id);people.members=people.members.filter(m=>m.id!==id);people.total--;const p=body.querySelector('.p-members');if(p)p.innerHTML=peopleView();say('The account '+x.email+' is deleted.')}catch(e){b.disabled=false;say(/member_delete|schema cache/.test(e.message||'')?'Deleting is not installed yet. Run delete-account.sql in Supabase.':e.message,true)}}
+  else if(d==='myData'){b.disabled=true;try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(await api.myData(),null,2)],{type:'application/json'}));a.download='only1its-my-data.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);say('Your data is in your downloads.')}catch(x){say(x.message,true)}finally{b.disabled=false}}
+  else if(d==='leave'){
+    if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Delete my account for good?';return}
+    b.disabled=true;try{await api.leave();user=null;view='up';try{localStorage.removeItem('o1-member')}catch{}draw();body.innerHTML='<h2>Your account is deleted</h2><p>Your feedback and statistics went with it.</p><p><button type="button" class="btn" data-do="skip">Back to the site</button></p>'}catch(x){b.disabled=false;say(x.message,true)}}
   else if(d==='doneAsk'){b.disabled=true;try{await api.doneCollab(id,!asks.find(x=>x.id===id).done);await loadAsks()}catch(x){b.disabled=false;say(x.message,true)}}
   else if(d==='dropAsk'){
     if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Delete for good?';return}
@@ -373,6 +398,7 @@ dlg.addEventListener('pointerdown',e=>{downOut=out(e)});dlg.addEventListener('cl
 $('accBtn').onclick=()=>{doneAsking();const go=()=>{if(user?.admin&&!recovering){toAdmin();return true}};if(go())return;if(!ready)body.innerHTML='<p>One moment.</p>';open();start().then(go)};
 $('noteBtn').onclick=()=>{asking=true;body.innerHTML=noteForm();open()};
 $('collabBtn').onclick=()=>{asking=true;body.innerHTML=collabForm();open()};
+const openData=()=>{asking=true;body.innerHTML=dataForm();open()};$('dataBtn').onclick=openData;
 const doneAsking=()=>{if(asking){asking=false;if(ready)draw()}};dlg.addEventListener('close',()=>{if(!dlg.open)doneAsking()});
 // Returning members and email links load straight away
 const ident=peek==='member'||live&&(known||/access_token|error_description/.test(location.hash))?start():Promise.resolve();
@@ -382,11 +408,16 @@ ident.then(()=>record('visit'));
 const again=n=>{if(user||ready)return;ready=api.boot().then(()=>enter()).catch(()=>{ready=null;if(n<6)setTimeout(again,3000*2**n,n+1)})};
 ident.then(()=>{if(live&&known&&!user&&!ready){setTimeout(again,2000,0);addEventListener('online',()=>again(0))}});
 // Visitors without an account get the window on arrival, once per browser session
-ident.then(()=>{
+const arrive=()=>{
   let asked=false;if(!peek)try{asked=sessionStorage.getItem('o1-asked');sessionStorage.setItem('o1-asked','1')}catch{}
   if(asked||user||known&&kept()||recovering||dlg.open||$('accBtn').hidden||/access_token|error_description/.test(location.hash))return;
-  view=been()?'in':'up';draw();open();
-  ready??=api.boot().then(async()=>{if(await api.me()){await enter();dlg.close()}}).catch(e=>{ready=null;say(e.message,true)})});
+  view=been()?'in':'up';draw();open()};
+// Privacy choices: statistics stay off until someone says yes. Both answers weigh the same, and the choice stays open to change
+let from=null;const bar=$('consent'),askChoice=b=>{from=b;$('choiceNow').textContent=choice===null?'':choice?'Now: allowed.':'Now: not allowed.';bar.hidden=false;if(b)bar.focus()};
+bar.onclick=e=>{const b=e.target.closest('[data-stats]');if(!b)return;choose(b.dataset.stats==='yes');bar.hidden=true;if(from){from.focus();from=null}else arrive()};
+$('choicesBtn').onclick=()=>askChoice($('choicesBtn'));
+const route=()=>{const h=location.hash;if(h==='#choices')askChoice($('choicesBtn'));else if(h==='#your-data')openData();else return;history.replaceState(null,'',location.pathname+location.search)};addEventListener('hashchange',route);
+ident.then(()=>{route();if(live&&choice===null&&!navigator.globalPrivacyControl){if(bar.hidden)askChoice()}else arrive()});
 addEventListener('o1',e=>ident.then(()=>record(...e.detail)));
 setInterval(ping,30000);document.addEventListener('visibilitychange',ping);
 }}

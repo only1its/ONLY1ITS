@@ -26,13 +26,16 @@
 <style>
 :root{color-scheme:dark;--bg:#08050b;--ink:#fbf6f8;--soft:#bcb0b9;--line:#3a2733;--red:#ff2b3d;--deep:#d3151e;--panel:#110b14;--kick:#53fc18;--twitch:#a970ff;--cyan:#2bdcff;--r:16px;--c:var(--red);--brick:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='64'%3E%3Cpath d='M0 1.500H120M0 33.500H120M30 2V33M90 34V64' stroke='%23050307' stroke-width='4' fill='none'/%3E%3Cpath d='M0 4.500H28M32 4.500H120M0 36.500H88M92 36.500H120' stroke='%23fff' stroke-opacity='.07' fill='none'/%3E%3C/svg%3E")}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-html{scroll-behavior:smooth;scroll-padding-top:70px;background:var(--bg)}
+html{scroll-behavior:smooth;scroll-padding:70px 0 84px;background:var(--bg)}
 body{margin:0;color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip;padding-bottom:70px}
 h1,h2,.big{font-family:'Tilt Neon','Chakra Petch',sans-serif;font-weight:400;line-height:1.08;margin:0;text-wrap:balance}
 .mark,.nums{font-family:'Chakra Petch',Impact,sans-serif!important;font-style:italic;font-weight:700!important}
 h1{font-size:clamp(34px,4.8vw,56px)}h2{font-size:clamp(30px,4vw,48px)}p{margin:0}a{color:inherit}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 :focus-visible{outline:3px solid #fff;outline-offset:3px}
+.skip{position:fixed;left:16px;top:-80px;z-index:20;background:#fff;color:#14040c;padding:12px 20px;border-radius:0 0 12px 12px;font-weight:700}.skip:focus{top:0}#main:focus{outline:0}::placeholder{color:#a898a3;opacity:1}
+#consent{position:fixed;z-index:7;left:16px;bottom:78px;width:min(460px,calc(100vw - 32px));display:grid;gap:12px;padding:20px 22px;background:var(--panel);border:2px solid #ff8f99;border-radius:18px;box-shadow:0 10px 50px #000}#consent h2{font:700 20px/1.3 Barlow,sans-serif;text-shadow:none}#consent p{font-size:16px;line-height:1.45}#choiceNow:empty{display:none}#consent div{display:grid;grid-template-columns:1fr 1fr;gap:12px}#consent button{min-height:46px;border-radius:99px;font-weight:700;background:#fbf6f8;color:#14040c}#consent button:hover{background:#ffd0d5}
+.legal{display:flex;flex-wrap:wrap;justify-content:center;gap:0 22px}.legal :is(a,button){min-height:44px;display:inline-flex;align-items:center;text-decoration:underline;text-underline-offset:3px;color:var(--ink);font-size:16px}#acc .tick{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;align-items:start;font-weight:400}#acc .tick input{width:24px;min-height:24px;height:24px;margin:0;padding:0;accent-color:#ff2b3d}#acc .tick input:focus-visible{outline:3px solid #fff;outline-offset:2px}
 /* Neon: a white-hot tube, its colour close around it, then the light it throws. --c is the gas */
 h1,h2,.live .big,.links .big,.mark{color:#fff;text-shadow:0 0 3px var(--c),0 0 12px var(--c),0 0 34px var(--c)}
 .live,.screen,#stage,.hud,.links a,#chat,#acc,.clip[aria-pressed=true],.piece:hover{border:2px solid color-mix(in srgb,var(--c) 62%,#fff);box-shadow:0 0 5px var(--c),0 0 26px color-mix(in srgb,var(--c) 45%,#0000),inset 0 0 5px var(--c),inset 0 0 30px color-mix(in srgb,var(--c) 20%,#0000)}
@@ -94,7 +97,7 @@ h1{animation:strike 1.3s linear}@keyframes strike{0%,18%,46%{opacity:.18}20%,44%
 .tab[aria-pressed=true]{border-color:color-mix(in srgb,var(--c) 60%,#fff);background:color-mix(in srgb,var(--c) 20%,#08050b);box-shadow:0 0 18px color-mix(in srgb,var(--c) 55%,#0000)}
 .hud{display:flex;justify-content:space-between;gap:12px;background:#07161c;border-bottom:0!important;border-radius:22px 22px 0 0;padding:14px 22px;font-weight:700;font-size:18px;font-variant-numeric:tabular-nums}
 #stage{position:relative;height:440px;border-radius:0 0 22px 22px;background:repeating-linear-gradient(90deg,#2bdcff12 0 1px,#0000 1px 44px),repeating-linear-gradient(#2bdcff12 0 1px,#0000 1px 44px),#090c12;overflow:hidden;touch-action:manipulation;user-select:none;display:grid;place-items:center}
-#cover{display:grid;gap:16px;justify-items:center;text-align:center;padding:20px}#cover p{max-width:44ch}#cover .big{text-shadow:0 0 10px var(--c),0 0 30px var(--c)}
+#ready{display:grid;gap:16px;justify-items:center;text-align:center;padding:20px}#ready p{max-width:44ch}#ready .big{text-shadow:0 0 10px var(--c),0 0 30px var(--c)}
 .nums{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));width:100%;height:100%}.nums button{font-size:clamp(24px,4vw,38px);color:#d5f6ff}.nums button:hover{background:#2bdcff26}
 .pad{width:100%;height:100%;background:#4a0912;padding:20px}.pad.go{background:#fff;color:#0a0a0a}
 .dot{position:absolute;width:92px;height:92px;margin:-46px;border-radius:50%;padding:0;background:radial-gradient(circle,#fff 0 18%,var(--deep) 19% 48%,#fff 49% 56%,var(--deep) 57%);box-shadow:0 0 30px var(--red);animation:s var(--t) linear forwards}@keyframes s{to{transform:scale(.12)}}
@@ -188,14 +191,16 @@ a,button,input,select,summary{cursor:url("data:image/svg+xml,%3Csvg%20xmlns%3D%2
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
+<section id="consent" aria-labelledby="consentT" tabindex="-1" hidden><h2 id="consentT">May we count your visit?</h2><p>If you allow it, this browser keeps a random number and we note which parts of the site you use. With an account, your username goes with it. The site works the same either way. Under 16? Ask a parent first. <a href="cookies.html">Cookie policy</a></p><p id="choiceNow"></p><div><button data-stats="no">Do not allow</button><button data-stats="yes">Allow</button></div></section>
 <canvas id="blade" popover="manual" aria-hidden="true"></canvas><canvas id="embers" aria-hidden="true"></canvas>
 <header><a class="big mark" href="#top"><small>BETA</small>ONLY<i>1</i>ITS</a><a href="#clips">Clips</a><a href="#songs">Songs</a><a href="#play">Play</a><a href="#merch">Merch</a><a href="#links">Links</a><button id="accBtn" aria-label="Sign in or create an account"><svg viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4.5"/><path d="M3 22c0-6 4-8.500 9-8.500s9 2.500 9 8.500z"/></svg></button></header>
-<main>
+<main id="main" tabindex="-1">
 <section id="top" class="band">
   <a class="live" id="kick" href="https://kick.com/only1its" data-link="kick"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.333 0h8v5.333H12V2.667h2.667V0h8v8H20v2.667h-2.667v2.666H20V16h2.667v8h-8v-2.667H12v-2.666H9.333V24h-8Z"/></svg><span class="big">Kick</span><span class="st">Checking</span><span class="game"></span><u>Open channel</u></a>
   <button id="logo" aria-label="Tap the Only1its logo"><img src="logo.webp" fetchpriority="high" width="760" height="760" alt="Only1its mascot in a black hat and coat inside a red spiked ring"></button>
   <a class="live tw" id="twitch" href="https://www.twitch.tv/only1its" data-link="twitch"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></svg><span class="big">Twitch</span><span class="st">Checking</span><span class="game"></span><u>Open channel</u></a>
-  <div class="say"><h1><span class="whois">Only1its, Moroccan streamer</span> Many streams, only 1 of these</h1><p>Live on Kick and Twitch. Tap the logo, then come say hi in the chat.</p></div>
+  <div class="say"><h1><span class="whois">Only1its, Moroccan streamer</span> Many streams, only 1 of these</h1><p>Streams on Kick and Twitch. Tap the logo, then come say hi in the chat.</p></div>
 </section>
 <div class="tape big" aria-hidden="true"><div id="tape"></div></div>
 <section id="clips" class="band">
@@ -205,7 +210,7 @@ a,button,input,select,summary{cursor:url("data:image/svg+xml,%3Csvg%20xmlns%3D%2
 </section>
 <section id="songs" class="band">
   <div class="head"><div><h2>Songs</h2><p id="songText"></p></div></div>
-  <div class="deck"><div class="turn"><div id="disc"><img id="cover" alt="" hidden></div></div>
+  <div class="deck"><div class="turn"><div id="disc"><img id="cover" alt="" referrerpolicy="no-referrer" loading="lazy" hidden></div></div>
   <div id="player" hidden><div class="now"><span class="big" id="songName"></span><span id="songBy"></span></div>
     <div class="ctl"><button id="prevSong" aria-label="Previous song"><svg viewBox="0 0 24 24"><path d="M20 4L9 12l11 8zM4 4h3v16H4z"/></svg></button><button id="playSong" aria-label="Play song"></button><button id="nextSong" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M4 4l11 8-11 8zM17 4h3v16h-3z"/></svg></button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position in the song"><span id="clock"></span></div>
     <div id="songList"></div></div>
@@ -229,10 +234,10 @@ a,button,input,select,summary{cursor:url("data:image/svg+xml,%3Csvg%20xmlns%3D%2
 </div>
 <div id="faq"><h2>Quick answers</h2><div><article><h3>Who is Only1its?</h3><p>Only1its is a Moroccan streamer, live on Kick and Twitch. This is the official Only1its site, with every official link in one place.</p></article><article><h3>Where can I watch Only1its live?</h3><p>On <a href="https://kick.com/only1its" data-link="kick">Kick</a> and on <a href="https://www.twitch.tv/only1its" data-link="twitch">Twitch</a>, both under the name only1its.</p></article><article><h3>How do I know when the stream is on?</h3><p>Look at the Kick and Twitch signs at the top of this page. They show when a stream is live. For news between streams, join the <a href="https://discord.gg/ec4BXg7svA" data-link="discord">Discord server</a>.</p></article><article><h3>Where can I find clips?</h3><p>In the <a href="#clips">clips section</a> here, and on <a href="https://www.tiktok.com/@only1its" data-link="tiktok">TikTok</a> and <a href="https://www.instagram.com/only1its/" data-link="instagram">Instagram</a> as @only1its.</p></article><article><h3>Is there Only1its merch?</h3><p>The <a href="#merch">merch section</a> always shows what is on sale and what is still an idea.</p></article><article><h3>How can I collab with Only1its?</h3><p>Streamers, creators and brands can send a collab request with the button below.</p></article></div></div>
 <div id="opinion"><div><h2>What do you think?</h2><p>Rate the site, say what is wrong, or tell us what you want added next.</p></div><button class="btn" id="noteBtn">Give your opinion</button></div>
-<div id="collab"><div><h2>Want to collab?</h2><p>Streamers, creators and brands: say what you have in mind. It goes straight to Only1its.</p></div><button class="btn" id="collabBtn">Send a collab request</button></div></section>
+<div id="collab"><div><h2>Want to collab?</h2><p>Streamers, creators and brands: say what you have in mind. Only the admins of this site read it.</p></div><button class="btn" id="collabBtn">Send a collab request</button></div></section>
 </main>
 <dialog id="acc" aria-label="Account" autofocus tabindex="-1"><button id="accX" aria-label="Close"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13"/><path d="M8.500 11l4.500 4.500M13 11l-4.500 4.500M19 11l4.500 4.500M23.500 11L19 15.500M11 22.500q2.500-3 5 0t5 0" fill="none"/></svg><span>Close</span></button><div id="accBody"></div></dialog>
-<footer><span class="big mark" aria-hidden="true">ONLY<i>1</i>ITS</span><span>© 2026 ONLY1ITS</span><small id="privacy">This site counts visits and what gets used, such as clips, songs and games. The admins of the site can see the username and email of members. No IP address is kept in these statistics, and entries are deleted after 90 days. Feedback and collab requests are kept until the admin deletes them.</small></footer>
+<footer><span class="big mark" aria-hidden="true">ONLY<i>1</i>ITS</span><nav class="legal" aria-label="Legal"><a href="privacy.html">Privacy policy</a><a href="cookies.html">Cookie policy</a><a href="terms.html">Terms of service</a><button id="dataBtn">Your data</button><button id="choicesBtn">Privacy choices</button></nav><small id="privacy">Statistics run only if you allow them. The admins of the site can see the username and email of members.</small><span>© 2026 ONLY1ITS</span></footer>
 <div id="chat" role="dialog" aria-label="Live chat" hidden><div><b>Live chat</b><button id="chatX" aria-label="Close chat">×</button></div><section id="box"><div id="lines" role="log" aria-label="Messages from Kick and Twitch" tabindex="0"></div><p id="chatNote"></p><button id="toEnd" class="btn" hidden>New messages</button></section><div><a href="https://kick.com/only1its" data-link="kick">Reply on Kick</a><a href="https://www.twitch.tv/only1its" data-link="twitch">Reply on Twitch</a></div></div>
 <div id="dock"><button id="pp" aria-label="Sound"></button><canvas id="viz" aria-hidden="true"></canvas><span id="track" role="status"></span><input id="vol" type="range" min="0" max="100" aria-label="Volume"><button id="chatBtn" aria-expanded="false">Chat</button></div>
 
@@ -256,7 +261,7 @@ const load=(k,d)=>{try{return localStorage.getItem(k)??d}catch{return d}},save=(
 const track=(k,d='')=>dispatchEvent(new CustomEvent('o1',{detail:[k,String(d).slice(0,80)]}));
 const applyLinks=()=>document.querySelectorAll('[data-link]').forEach(a=>{a.href=LINKS[a.dataset.link];a.target='_blank';a.rel='noopener'});applyLinks();
 const nick=k=>encodeURIComponent(LINKS[k].replace(/[?#].*$/,'').replace(/\/+$/,'').split('/').pop());
-$('tape').innerHTML='ONLY1ITS &nbsp;/&nbsp; Live on Kick and Twitch &nbsp;/&nbsp; Join the Discord &nbsp;/&nbsp; '.repeat(8);
+$('tape').innerHTML='ONLY1ITS &nbsp;/&nbsp; Streams on Kick and Twitch &nbsp;/&nbsp; Join the Discord &nbsp;/&nbsp; '.repeat(8);
 
 // ----- Embers: drift up, move away from the pointer, burst on click
 const cv=$('embers'),g=cv.getContext('2d');let W,H,E=[],ptr={x:-999,y:-999};
@@ -326,7 +331,7 @@ const vid=$('video');let clips=[],clip=0,seen=false;
 const playClip=()=>{if(seen&&!calm)vid.play().catch(()=>{})};
 const media=(p,box='clips')=>/^(blob:|videos\/|songs\/)/.test(p)?(p.startsWith('blob:')?p:MEDIA+p):cfg.url+`/storage/v1/object/public/${box}/`+encodeURIComponent(p);
 const where=u=>{const h=new URL(u).hostname;return ['TikTok','Instagram','YouTube','Kick','Twitch'].find(n=>h.includes(n.toLowerCase()))||(h==='youtu.be'?'YouTube':'the original')};
-const pick=i=>{clip=i;const c=clips[i],url=safe(c.url)?c.url:'';$('clipErr').hidden=true;vid.muted=true;vid.poster=c.poster_path?media(c.poster_path):'';vid.src=media(c.video_path);$('clipLink').hidden=$('errLink').hidden=!url;if(url){$('clipLink').href=$('errLink').href=url;$('clipLink').textContent='Open on '+where(url)}[...$('rail').children].forEach((b,k)=>b.setAttribute('aria-pressed',k===i));playClip()};
+const pick=i=>{clip=i;const c=clips[i],url=safe(c.url)?c.url:'';$('clipErr').hidden=true;vid.muted=true;vid.setAttribute('aria-label','Clip: '+c.title);vid.poster=c.poster_path?media(c.poster_path):'';vid.src=media(c.video_path);$('clipLink').hidden=$('errLink').hidden=!url;if(url){$('clipLink').href=$('errLink').href=url;$('clipLink').textContent='Open on '+where(url)}[...$('rail').children].forEach((b,k)=>b.setAttribute('aria-pressed',k===i));playClip()};
 const drawClips=list=>{if(JSON.stringify(list)===JSON.stringify(clips))return;const cur=clips[clip]?.id;clips=list;$('clips').hidden=document.querySelector('header [href="#clips"]').hidden=!list.length;
   $('rail').innerHTML=list.map((c,i)=>`<button class="clip" data-i="${i}">${c.poster_path?`<img src="${esc(media(c.poster_path))}" alt="">`:'<img alt="">'}<span>${esc(c.title)}</span></button>`).join('');
   if(list.length)pick(Math.max(0,list.findIndex(c=>c.id===cur)));else{vid.pause();vid.removeAttribute('src')}};
@@ -348,7 +353,7 @@ const songTime=()=>{const d=isFinite(tune.duration)&&tune.duration||songs[now]?.
 const cue=(i,go)=>{now=(i+songs.length)%songs.length;const u=media(songs[now].audio_path,'songs');if(tune.dataset.u!==u){tune.dataset.u=u;tune.src=u}if(go)tune.play().catch(()=>{});songFace();songTime()};
 const drawSongs=list=>{if(list.length&&JSON.stringify(list)===JSON.stringify(shelf))return;const cur=songs[now]?.id;shelf=list;songs=list.filter(s=>!yt(s.audio_path));const out=list.length-songs.length;let n=0;
   $('player').hidden=!list.length;$('noSongs').hidden=!!list.length;document.querySelector('.now').hidden=document.querySelector('.ctl').hidden=!songs.length;$('songText').textContent=songs.length?'Press play. The site beat stops while a song is on.'+(out?' Songs marked YouTube open there.':''):out?'Pick a song. It opens on YouTube.':'';
-  $('songList').innerHTML=list.map(s=>{const l=yt(s.audio_path),pic=songPic(s),t=l?'a':'button';return `<${t} class="song" ${l?`href="${esc(s.audio_path)}" target="_blank" rel="noopener"`:`data-i="${n++}"`}>${pic?`<img src="${esc(pic)}" alt="">`:'<i></i>'}<span><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></span><span>${l?'YouTube':s.duration?mmss(s.duration):''}</span></${t}>`}).join('');
+  $('songList').innerHTML=list.map(s=>{const l=yt(s.audio_path),pic=songPic(s),t=l?'a':'button';return `<${t} class="song" ${l?`href="${esc(s.audio_path)}" target="_blank" rel="noopener"`:`data-i="${n++}"`}>${pic?`<img src="${esc(pic)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:'<i></i>'}<span><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></span><span>${l?'YouTube':s.duration?mmss(s.duration):''}</span></${t}>`}).join('');
   if(!songs.length){tune.pause();tune.removeAttribute('src');tune.dataset.u='';const pic=list.map(songPic).find(Boolean);$('cover').hidden=!pic;if(pic)$('cover').src=pic;$('disc').classList.remove('on');return}
   const at=songs.findIndex(s=>s.id===cur);if(at<0)tune.pause();cue(Math.max(0,at))};
 $('cover').onerror=()=>{$('cover').hidden=true};let sung=null;tune.onplay=()=>{const s=songs[now];if(s&&sung!==s.id){sung=s.id;track('song',s.title)}vid.muted=true;songFace();beatSync()};tune.onpause=()=>{songFace();beatSync()};tune.onerror=songFace;tune.ontimeupdate=tune.onloadedmetadata=songTime;tune.onended=()=>cue(now+1,true);
@@ -362,33 +367,33 @@ $('songList').onclick=e=>{const b=e.target.closest('[data-i]');if(b)+b.dataset.i
 $('seek').oninput=()=>{if(isFinite(tune.duration)&&tune.duration)tune.currentTime=$('seek').value/1000*tune.duration};
 
 // ----- Games
-const stage=$('stage');let mode='spot',timers=[],run=0,score=0;
+const stage=$('stage');let mode='spot',timers=[],run=0,score=0,keys=false; // keys: started with the keyboard, so focus follows the game
 const later=(f,t)=>{const id=run;timers.push(setTimeout(()=>id===run&&f(),t))};
 const G={
   spot:{name:'Spot the 1',how:'One real 1 is hiding between the fakes. Find as many as you can in 30 seconds. A wrong tap costs 2 seconds.',unit:n=>n+' found',better:(a,b)=>a>b,start(){
-    let end=performance.now()+30000;
+    let end=performance.now()+30000;if(keys)later(()=>stage.querySelector('button')?.focus(),0);
     const deal=()=>{const n=innerWidth<=480?30:35,k=Math.floor(rnd(n));stage.innerHTML=`<div class="nums big">${Array.from({length:n},(_,i)=>`<button>${i===k?'1':'7I!L4T'[Math.floor(rnd(6))]}</button>`).join('')}</div>`;
-      stage.firstChild.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.textContent==='1'){score++;hud();deal()}else{end-=2000;b.style.visibility='hidden'}}};
+      stage.firstChild.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.textContent==='1'){score++;hud();deal();if(!e.detail)stage.querySelector('button').focus()}else{end-=2000;b.style.visibility='hidden'}}};
     const tick=()=>{const s=Math.ceil((end-performance.now())/1000);if(s<=0)return finish(score);$('info').textContent=s+' s';later(tick,100)};deal();tick()}},
   react:{name:'Reaction',how:'Wait for the screen to turn white, then tap as fast as you can. Five rounds, your average counts.',unit:n=>n+' ms',better:(a,b)=>a<b,start(){
-    const times=[];stage.innerHTML='<button class="pad big" style="font-size:32px"></button>';const pad=stage.firstChild;let state,at,wait=0;
+    const times=[];stage.innerHTML='<button class="pad big" style="font-size:32px"></button>';const pad=stage.firstChild;if(keys)pad.focus();let state,at,wait=0;
     const round=()=>{state='wait';pad.className='pad big';pad.textContent='Wait for it';$('info').textContent=`Round ${times.length+1} of 5`;const w=++wait;later(()=>{if(w!==wait)return;state='go';pad.classList.add('go');pad.textContent='Tap!';at=performance.now()},1200+rnd(2600))};
     pad.onpointerdown=()=>hit();pad.onclick=e=>{if(!e.detail)hit()};
     const hit=()=>{if(state==='go'){const ms=Math.round(performance.now()-at);times.push(ms);state='rest';score=Math.round(times.reduce((a,b)=>a+b)/times.length);hud();pad.className='pad big';pad.textContent=ms+' ms';later(()=>times.length<5?round():finish(score),900)}else if(state==='wait'){wait++;state='rest';pad.textContent='Too early';later(round,900)}};round()}},
   shrink:{name:'Shrinking shot',how:'Targets shrink until they vanish. Smaller targets give more points. Miss three and it is over.',unit:n=>n+' pts',better:(a,b)=>a>b,start(){
     let lives=3,n=0,miss;stage.innerHTML='';
     const lose=()=>{lives--;$('info').textContent=lives+(lives===1?' life':' lives');if(!lives){finish(score);return true}};
-    const spawn=()=>{const id=++n,t=Math.max(750,1900-n*35),b=document.createElement('button'),t0=performance.now();b.className='dot';b.setAttribute('aria-label','Target');b.style.cssText=`--t:${t}ms;left:${54+rnd(stage.clientWidth-108)}px;top:${54+rnd(stage.clientHeight-108)}px`;stage.replaceChildren(b);
-      b.onpointerdown=e=>{e.stopPropagation();if(id!==n)return;const p=Math.ceil(10*(performance.now()-t0)/t);score+=Math.min(10,p);hud();burst(e.clientX,e.clientY,20,10);spawn()};
+    const spawn=()=>{const id=++n,t=Math.max(750,1900-n*35),b=document.createElement('button'),t0=performance.now();b.className='dot';b.setAttribute('aria-label','Target');b.style.cssText=`--t:${t}ms;left:${54+rnd(stage.clientWidth-108)}px;top:${54+rnd(stage.clientHeight-108)}px`;stage.replaceChildren(b);if(keys)b.focus({preventScroll:true});
+      b.onclick=e=>{if(!e.detail)b.onpointerdown(e)};b.onpointerdown=e=>{e.stopPropagation();if(id!==n)return;const p=Math.ceil(10*(performance.now()-t0)/t);score+=Math.min(10,p);hud();burst(e.clientX,e.clientY,20,10);spawn()};
       later(()=>{if(id===n&&!lose())spawn()},t)};
     stage.onpointerdown=()=>{if(lives>0)lose()};$('info').textContent='3 lives';spawn()}}
 };
 const best=()=>load('o1-'+mode,null);
 const hud=()=>{$('score').textContent=G[mode].unit(score);const b=best();$('best').textContent=b==null?'No best yet':'Best '+G[mode].unit(+b)};
-const cover=(title,text,label)=>{run++;timers.forEach(clearTimeout);timers=[];stage.onpointerdown=null;stage.innerHTML=`<div id="cover"><p class="big" style="font-size:34px">${title}</p><p>${text}</p><button class="btn" id="go">${label}</button></div>`;$('info').textContent='Ready';$('go').onclick=()=>{run++;score=0;hud();G[mode].start()}};
-const finish=s=>{track('game',G[mode].name+': '+G[mode].unit(s));const b=best(),rec=s>0&&(b==null||G[mode].better(s,+b));if(rec)save('o1-'+mode,s);cover(G[mode].unit(s),rec?'New personal best.':'Good run. Go again?','Play again');hud();$('go').disabled=true;later(()=>$('go').disabled=false,500)};
+const cover=(title,text,label)=>{run++;timers.forEach(clearTimeout);timers=[];stage.onpointerdown=null;stage.innerHTML=`<div id="ready"><p class="big" style="font-size:34px">${title}</p><p>${text}</p><button class="btn" id="go">${label}</button></div>`;$('info').textContent='Ready';$('go').onclick=e=>{keys=!e.detail;run++;score=0;hud();G[mode].start()}};
+const finish=s=>{track('game',G[mode].name+': '+G[mode].unit(s));const b=best(),rec=s>0&&(b==null||G[mode].better(s,+b));if(rec)save('o1-'+mode,s);cover(G[mode].unit(s),rec?'New personal best.':'Good run. Go again?','Play again');hud();$('go').disabled=true;later(()=>{$('go').disabled=false;if(keys)$('go').focus({preventScroll:true})},500)};
 const choose=m=>{mode=m;score=0;$('tabs').innerHTML=Object.entries(G).map(([k,v])=>`<button class="tab" data-m="${k}" aria-pressed="${k===m}">${v.name}</button>`).join('');cover(G[m].name,G[m].how,'Start');hud()};
-$('tabs').onclick=e=>{const b=e.target.closest('[data-m]');if(b)choose(b.dataset.m)};choose('spot');
+$('tabs').onclick=e=>{const b=e.target.closest('[data-m]');if(b){choose(b.dataset.m);$('tabs').querySelector('[aria-pressed=true]').focus({preventScroll:true})}};choose('spot');
 
 // ----- Merch ideas
 const C={noir:['Noir','#211d1f'],blanc:['Blanc','#fbf9fa'],rouge:['Rouge','#c8141c']};
@@ -526,8 +531,8 @@ const kickChat=async n=>{let wait=4000;
   if(chatOn&&n===round)setTimeout(()=>{if(chatOn&&n===round)kickChat(n)},wait)};
 const chat=o=>{if(o)track('chat');$('chat').hidden=!o;$('chatBtn').setAttribute('aria-expanded',o);if(o===chatOn)return;chatOn=o;const n=++round;
   if(o){note();lines.scrollTop=1e9;if(!framed){again=kickAt=0;twitchChat(n);kickChat(n)}}else{sock?.close();sock=null}};
-$('chatBtn').onclick=()=>chat($('chat').hidden);$('chatX').onclick=()=>{chat(false);$('chatBtn').focus()};
-addEventListener('keydown',e=>{if(e.key==='Escape')chat(false)});
+$('chatBtn').onclick=()=>{chat($('chat').hidden);if(!$('chat').hidden)$('chatX').focus()};$('chatX').onclick=()=>{chat(false);$('chatBtn').focus()};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('chat').hidden&&!$('acc').open){const back=$('chat').contains(document.activeElement);chat(false);if(back)$('chatBtn').focus()}});
 
 // ----- Links and merch saved by the admin. Without them the page keeps its built-in content
 const site=window.site={place,
@@ -539,7 +544,7 @@ const site=window.site={place,
     for(const l of site.data.links)if(l.key in LINKS&&safe(l.url)){LINKS[l.key]=l.url;document.querySelector(`[data-handle=${l.key}]`).textContent=l.handle}
     applyLinks();const inOrder=l=>[...l].sort((a,b)=>a.position-b.position);drawClips(inOrder(site.data.clips));drawSongs(inOrder(site.data.songs));const P=site.data.products,sale=P.some(p=>p.status==='available');
     $('mTitle').textContent=sale?'Merch is here':'Merch is coming';
-    $('mText').textContent=sale?'Pick your piece and order it. Questions go to the Discord.':P.length?'These pieces are on the way. Tell us what you think on Discord.':'First design ideas, nothing is on sale yet. Try the colours and tell us your favourite on Discord.';
+    $('mText').textContent=sale?'The price is for the piece. You are told the delivery cost and the full total before you pay.':P.length?'These pieces are on the way. Tell us what you think on Discord.':'First design ideas, nothing is on sale yet. Try the colours and tell us your favourite on Discord.';
     if(!P.length)return ideas();
     $('grid').innerHTML=P.map(p=>`<article class="piece">${p.image_path?`<img class="shot" loading="lazy" src="${esc(site.image(p))}" alt="${esc(p.name)}">`:'<div class="blank"></div>'}<div class="txt"><b>${esc(p.name)}</b>${p.price==null?'':`<span>${esc(site.price(p))}</span>`}${p.description?`<span>${esc(p.description)}</span>`:''}${p.sizes?`<span>Sizes: ${esc(p.sizes)}</span>`:''}${p.status==='available'?`<a class="btn" target="_blank" rel="noopener" href="${esc(safe(p.buy_url)?p.buy_url:LINKS.discord)}">${safe(p.buy_url)?'Order':'Order on Discord'}</a>`:`<b>${p.status==='soon'?'Coming soon':'Sold out'}</b>`}</div></article>`).join('')},
   async refresh(){
@@ -554,6 +559,6 @@ $('accBtn').hidden=$('collab').hidden=$('opinion').hidden=$('privacy').hidden=!(
 eye.observe(vid);
 }
 </script>
-<script src="account.js?v=11"></script>
+<script src="account.js?v=12"></script>
 </body>
 </html>
