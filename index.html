@@ -138,6 +138,15 @@ footer{color:var(--soft);padding:clamp(40px,6vw,80px) 16px 48px;text-align:cente
 .note{background:#2b2108;color:#ffdf85;border:1.5px solid #b8902c;border-radius:12px;padding:10px 14px;margin-right:40px}.bad{color:#ff9aa0}.good{color:#9df58a}.who{color:var(--soft)}#msg:empty{display:none}
 .line{display:grid;grid-template-columns:64px minmax(0,1fr) auto auto;gap:12px;align-items:center;border-top:1px solid var(--line);padding-top:12px}.line img,.noimg{width:64px;height:64px;object-fit:cover;border-radius:10px}.noimg{display:grid;place-items:center;background:#2a1a24;font-size:13px;text-align:center;line-height:1.2}
 .shot{width:100%;aspect-ratio:1;object-fit:cover;display:block}.piece .txt{display:grid;gap:6px;justify-items:start;align-content:start}.piece .txt .btn{margin-top:6px}.blank{aspect-ratio:1;background:#2a1a24;padding:0!important}
+/* Sign-in window: the mascot on one side, the ways in on the other */
+#acc:has(.door){padding:0;width:min(860px,calc(100vw - 24px))}.door{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1fr);min-height:min(540px,calc(100dvh - 28px))}
+.art{background:radial-gradient(75% 60% at 50% 50%,#8d0f1c,#2a0710 70%,#14060c);border-right:1px solid #ff2b3d66}.art::before{content:"";display:block;position:sticky;top:0;height:min(100%,calc(100dvh - 28px));background:url(logo.webp) 50% 54%/min(100%,430px) auto no-repeat}
+.way-in{padding:clamp(22px,4vw,42px);display:grid;gap:16px;align-content:center}.way-in>p{margin:0}.ways{display:grid;gap:12px;margin-top:6px}
+.way{position:relative;display:grid;grid-template-columns:24px minmax(0,1fr) 24px;align-items:center;gap:10px;min-height:54px;padding:0 18px;border-radius:14px;font-size:17px;font-weight:700;transition:filter .15s}.way svg{width:24px;height:24px}.way:hover{filter:brightness(1.12)}.way:disabled{opacity:.6}
+.way.google{background:#fff;color:#1f1f1f}.way.google:hover{filter:brightness(.93)}.way.apple{background:#000;border:1.5px solid #8d8a90;color:#fff}.way.email{background:#2a0a12;border:1.5px solid #ff5a67;color:#fff}
+.way small{position:absolute;top:-10px;right:14px;padding:3px 10px;border-radius:99px;background:#ffc53d;color:#221500;font-size:13px;line-height:1.2;font-weight:700}
+.fine{display:flex;flex-wrap:wrap;gap:0 20px}.fine a{min-height:44px;display:inline-flex;align-items:center;color:inherit;text-underline-offset:3px}.back{justify-self:start;color:var(--soft)}.way-in .link{padding:0;margin-right:18px}#acc:has(.door) #accX{z-index:1}
+@media(max-width:700px){.door{grid-template-columns:minmax(0,1fr);min-height:0}.art::before{display:none}.art{height:clamp(150px,27dvh,220px);background:url(logo.webp) 50% 22%/auto 185% no-repeat,radial-gradient(75% 90% at 50% 40%,#8d0f1c,#2a0710 75%,#14060c);border-right:0;border-bottom:1px solid #ff2b3d66}.door:not(.home) .art{height:92px;background-position:50% 27%,0 0;background-size:auto 290%,auto}#acc:has(.door) #accX{background:#08050bd9}}
 @media(max-width:480px){.two{grid-template-columns:minmax(0,1fr)}.line{grid-template-columns:64px minmax(0,1fr)}.line button{justify-self:start}header{gap:9px!important}header .big{font-size:17px!important}header a:not(.big){font-size:14px!important}header{gap:8px!important}#accBtn{width:40px;height:44px;border-radius:14px}.ctl{flex-wrap:wrap}#seek{order:1;flex:1 1 60%}#clock{order:2}}@media(max-width:350px){header .big{display:none}header{justify-content:space-between}}
 .clipline{grid-template-columns:64px minmax(0,1fr) auto}.clipline .acts{gap:4px;flex-wrap:wrap}@media(max-width:560px){.clipline{grid-template-columns:64px minmax(0,1fr)}.clipline .acts{grid-column:1/-1}}
 #acc .stars{border:0;margin:0;padding:0;display:flex}.stars legend{padding:0;font-weight:500}#acc .stars label{display:block;position:relative;cursor:inherit}#acc .stars input{position:absolute;inset:0;opacity:0;width:100%;height:100%;min-height:0;padding:0;margin:0}.stars svg{display:block;width:44px;height:44px;padding:5px;fill:none;stroke:#b98f9c;stroke-width:1.5;stroke-linejoin:round;pointer-events:none}.stars label:is(:has(:checked),:has(~label :checked)) svg{fill:#ffc53d;stroke:#ffc53d}.stars label:hover svg{stroke:#fff}.stars :focus-visible+svg{outline:3px solid #fff;outline-offset:-2px;border-radius:8px}
@@ -512,6 +521,6 @@ eye.observe(vid);
 }
 </script>
 <script src="intro.js?v=1"></script>
-<script src="account.js?v=14"></script>
+<script src="account.js?v=15"></script>
 </body>
 </html>

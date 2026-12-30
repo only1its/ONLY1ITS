@@ -10,7 +10,7 @@ const STATUS={soon:'Coming soon',available:'Available',sold_out:'Sold out'},NAME
 const SONG={'audio/mpeg':'mp3','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/ogg':'ogg','image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const ok=({data,error})=>{if(error)throw error;return data};
-let sb,user=null,view='in',tab='stats',range=1,editing=null,clipEd=null,songEd=null,recovering=false,asks=null,notes=null,noteKind='',people=null,find='',asking=false,twoNew=null;
+let sb,user=null,view=page?'in':'door',tab='stats',range=1,editing=null,clipEd=null,songEd=null,recovering=false,asks=null,notes=null,noteKind='',people=null,find='',asking=false,twoNew=null;
 
 // ----- Supabase
 const kept=()=>{try{return Object.keys(localStorage).some(k=>/^sb-.*-auth-token$/.test(k))}catch{return false}}; // this browser remembers a member
@@ -26,12 +26,15 @@ const real={
     if(!ok(p)&&!ok(a)){await sb.auth.signOut({scope:'local'});return null} // the account was deleted
     // two: 'off' = password only, 'code' = the phone code is still missing, 'on' = signed in with both
     let two='off';if(a.data&&ok(await sb.auth.mfa.listFactors()).totp.length)two=ok(await sb.auth.mfa.getAuthenticatorAssuranceLevel()).currentLevel==='aal2'?'on':'code';
-    return {id:u.id,email:u.email,username:p.data?.username||'viewer',admin:!!ok(a),owner:!!a.data?.owner,two}},
+    return {id:u.id,email:u.email,username:p.data?.username||'viewer',admin:!!ok(a),owner:!!a.data?.owner,two,
+      fill:!a.data&&!!u.app_metadata?.provider&&u.app_metadata.provider!=='email'&&!u.user_metadata?.terms,hint:u.user_metadata?.full_name||u.user_metadata?.name||''}}, // fill: came in with Google or Apple and has not given age and terms yet
   async code(code,id){id??=ok(await sb.auth.mfa.listFactors()).totp[0].id;ok(await sb.auth.mfa.challengeAndVerify({factorId:id,code}))},
   async twoStart(){for(const x of ok(await sb.auth.mfa.listFactors()).all)if(x.status!=='verified')ok(await sb.auth.mfa.unenroll({factorId:x.id}));
     const d=ok(await sb.auth.mfa.enroll({factorType:'totp',friendlyName:'Phone',issuer:'ONLY1ITS'}));return {id:d.id,secret:d.totp.secret,qr:'data:image/svg+xml,'+encodeURIComponent(d.totp.qr_code.replace(/^data:[^,]*,/,''))}},
   async twoOff(){for(const x of ok(await sb.auth.mfa.listFactors()).all)ok(await sb.auth.mfa.unenroll({factorId:x.id}));await sb.auth.refreshSession()},
   async signUp(email,password,username,agreed){return !!ok(await sb.auth.signUp({email,password,options:{data:{username,...agreed},emailRedirectTo:here()}})).session},
+  async oauth(provider){ok(await sb.auth.signInWithOAuth({provider,options:{redirectTo:here()}}));await new Promise(r=>setTimeout(r,8000))}, // the browser leaves the page here
+  async finish(username,agreed){ok(await sb.auth.updateUser({data:{username,...agreed}}));await this.rename(username)},
   async signIn(email,password){ok(await sb.auth.signInWithPassword({email,password}))},
   async signOut(){ok(await sb.auth.signOut({scope:'local'}))},
   async reset(email){ok(await sb.auth.resetPasswordForEmail(email,{redirectTo:here()}))},
@@ -92,6 +95,7 @@ const demo={
   async boot(){},async me(){return mem&&{...mem}},
   async signUp(email,_,username){mem={email,username,admin:false};return true},
   async signIn(email){mem={email,username:email.split('@')[0].slice(0,24),admin:false}},
+  async oauth(){mem={email:'member@example.com',username:'Member',admin:false}},async finish(n){mem.username=n},
   async signOut(){mem=null},async reset(){},async password(){},async rename(n){mem.username=n},
   async saveLink(k,url,handle){site.data.links=site.data.links.map(l=>l.key===k?{key:k,url,handle}:l)},
   async saveProduct(id,row,file){const p=site.data.products;if(file)row={...row,image_path:URL.createObjectURL(file)};id?Object.assign(p.find(x=>x.id===id),row):p.unshift({id:crypto.randomUUID(),...row})},
@@ -140,20 +144,35 @@ const pw=(id,label,auto)=>`<div class="pass">${field(id,label,`type="password" a
 const mail=v=>field('f-email','Email','type="email" autocomplete="email" required',v);
 const msg='<p id="msg" role="status"></p>';
 const demoNote=live?'':peek?'<div class="note"><b>User view.</b> Nothing you do here is sent or saved.</div>':'<div class="note"><b>Demo mode.</b> Nothing is saved, so use made-up details. <button type="button" class="link" data-do="demoAdmin">Open the admin panel</button></div>';
-const doors=()=>`<div class="tabs">${[['in','Sign in'],['up','Create account']].map(([k,l])=>`<button type="button" class="tab" data-view="${k}" aria-pressed="${k===view}">${l}</button>`).join('')}</div>`,why='<p>An account is free and optional. You can use the site without one.</p>';
+// The ways in. Google and Apple show once they are switched on in Supabase. The last one used on this browser gets a badge
+let ways={google:!live,apple:!live},waysAsked=!live;
+const loadWays=()=>{if(waysAsked)return;waysAsked=true;fetch(cfg.url+'/auth/v1/settings',{headers:{apikey:cfg.key}}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(s=>{ways={google:!!s.external?.google,apple:!!s.external?.apple};if(!user&&body.querySelector('.home')){const m=$('msg'),said=[m.textContent,m.className==='bad'];draw();say(...said)}}).catch(()=>{waysAsked=false})};
+const lastWay=()=>{try{return localStorage.getItem('o1-last')}catch{}},keepWay=w=>{try{localStorage.setItem('o1-last',w)}catch{}};
+const LOGO={google:'<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.500c3.540 0 6.710 1.220 9.210 3.600l6.850-6.850C35.900 2.380 30.470 0 24 0 14.620 0 6.510 5.380 2.560 13.220l7.980 6.190C12.430 13.720 17.740 9.500 24 9.500z"/><path fill="#4285F4" d="M46.980 24.550c0-1.570-.15-3.090-.38-4.550H24v9.020h12.940c-.58 2.960-2.260 5.480-4.780 7.180l7.730 6c4.510-4.180 7.090-10.360 7.090-17.650z"/><path fill="#FBBC05" d="M10.530 28.590c-.48-1.450-.76-2.990-.76-4.590s.27-3.140.76-4.590l-7.980-6.190C.92 16.460 0 20.120 0 24c0 3.880.92 7.540 2.560 10.780l7.970-6.190z"/><path fill="#34A853" d="M24 48c6.480 0 11.930-2.130 15.890-5.810l-7.730-6c-2.150 1.450-4.920 2.300-8.160 2.300-6.260 0-11.570-4.220-13.470-9.910l-7.980 6.190C6.510 42.620 14.620 48 24 48z"/></svg>',
+  apple:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.960-1.040-2.040.027-3.910 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.090 1.013 1.454 2.208 3.090 3.792 3.039 1.520-.065 2.090-.987 3.935-.987 1.831 0 2.350.987 3.960.948 1.637-.026 2.676-1.480 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.220-4.857-.026-3.040 2.480-4.494 2.597-4.559-1.429-2.090-3.623-2.324-4.390-2.376-2-.156-3.675 1.090-4.610 1.090zM15.530 3.830c.843-1.012 1.400-2.427 1.245-3.830-1.207.052-2.662.805-3.532 1.818-.780.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>',
+  email:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 5h18v14H3zM3 6l9 7 9-7"/></svg>'};
+const wayBtn=(k,label)=>`<button type="button" class="way ${k}" data-do="way" data-way="${k}">${LOGO[k]}<span>Continue with ${label}</span>${lastWay()===k?'<small>Last used</small>':''}</button>`;
+const legal='<p class="who fine"><a href="terms.html" target="_blank" rel="noopener">Terms of service</a><a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>';
+const door=(html,home)=>`<div class="door${home?' home':''}"><div class="art" aria-hidden="true"></div><div class="way-in">${html}</div></div>`;
+const others='<button type="button" class="link back" data-view="door">All ways to sign in</button>';
 const TERMS='2026-12-30'; // the version people accept. Change it together with the date in terms.html
 const codeField=()=>field('t-code','6-digit code from your authenticator app','inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required');
 const codeForm=()=>`<h2>Enter your code</h2><p>Open the authenticator app on your phone and type the code for ONLY1ITS.</p><form id="code">${codeField()}<button class="btn">Continue</button>${msg}</form><p><button class="link" data-do="out">Sign out</button></p>`;
 const twoView=()=>!live||!user.admin?'':twoNew?`<form id="twoAdd"><h3>Turn on the phone code</h3><p>1. Install an authenticator app, for example Google Authenticator.<br>2. In the app, scan this picture. On the same phone, copy the key instead.<br>3. Type the 6-digit code the app shows.</p><img src="${esc(twoNew.qr)}" alt="QR code for your authenticator app" width="190" height="190" style="background:#fff;padding:10px;border-radius:10px"><p class="who">Key: <b style="overflow-wrap:anywhere;user-select:all">${esc(twoNew.secret)}</b><br>Never share the picture or the key.</p>${codeField()}<div class="acts"><button class="btn">Turn on</button><button type="button" class="link" data-do="twoCancel">Cancel</button></div>${msg}</form>`
   :`<div class="list"><h3>Phone code</h3>${user.two==='on'?'<p>On. Signing in needs your password and a code from your phone.</p><div class="acts"><button class="link" data-do="twoOff">Turn off</button></div>':'<p>Off. Anyone who learns your password can open the admin site and see the members. With a phone code, the password alone is not enough.</p><div class="acts"><button class="btn" data-do="twoOn">Set up the phone code</button></div>'}</div>`;
-const guest={
-  in:()=>`<h2>Welcome to ONLY1ITS</h2>${why}${doors()}<form id="signIn">${mail()}${pw('f-pass','Password','current-password')}<button class="btn">Sign in</button>${msg}</form><p><button class="link" data-view="lost">Forgot password</button></p>`,
-  up:()=>`<h2>Welcome to ONLY1ITS</h2>${why}${doors()}<form id="signUp">${field('f-user','Username','autocomplete="nickname" required minlength="2" maxlength="24"')}${mail()}${pw('f-pass','Password, 10 characters or more','new-password')}${field('f-year','Year of birth','type="number" inputmode="numeric" autocomplete="bday-year" required min="1900" max="'+new Date().getFullYear()+'"')}<p class="who">We only check your age with it now. Your year of birth is not saved.</p>
+// Age and terms, asked once for every new account, whatever the way in
+const ageFields=()=>`${field('f-year','Year of birth','type="number" inputmode="numeric" autocomplete="bday-year" required min="1900" max="'+new Date().getFullYear()+'"')}<p class="who">We only check your age with it now. Your year of birth is not saved.</p>
     <label class="tick" id="parent" hidden><input type="checkbox" id="f-parent"><span>My parent or guardian knows about this account and agrees to it.</span></label>
     <label class="tick"><input type="checkbox" id="f-terms" required><span>I accept the <a href="terms.html" target="_blank" rel="noopener">terms of service</a> and I have read the <a href="privacy.html" target="_blank" rel="noopener">privacy policy</a>.</span></label>
-    <p class="who">The admins of this site can see your email. Other visitors cannot.</p><button class="btn">Create account</button>${msg}</form>`,
+    <p class="who">The admins of this site can see your email. Other visitors cannot.</p>`;
+const nameField=v=>field('f-user','Username','autocomplete="nickname" required minlength="2" maxlength="24"',v);
+const guest={
+  door:()=>`<h2>Join ONLY1ITS</h2><p>Sign in or create an account. It is free, and you can use the site without one.</p><div class="ways">${ways.google?wayBtn('google','Google'):''}${ways.apple?wayBtn('apple','Apple'):''}${wayBtn('email','email')}</div>${msg}${legal}`,
+  in:()=>`${page?'':others}<h2>Sign in with email</h2><form id="signIn">${mail()}${pw('f-pass','Password','current-password')}<button class="btn">Sign in</button>${msg}</form><p><button class="link" data-view="lost">Forgot password</button> <button class="link" data-view="up">Create an account</button></p>${legal}`,
+  up:()=>`${others}<h2>Create your account</h2><form id="signUp">${nameField()}${mail()}${pw('f-pass','Password, 10 characters or more','new-password')}${ageFields()}<button class="btn">Create account</button>${msg}</form><p><button class="link" data-view="in">I already have an account</button></p>`,
   lost:()=>`<h2>Reset your password</h2><form id="lost">${mail()}<button class="btn">Send reset link</button>${msg}</form><p><button class="link" data-view="in">Back to sign in</button></p>`
 };
+const fillForm=()=>`<h2>One last step</h2><p>You are signed in as ${esc(user.email)}. Finish your account to use it.</p><form id="finish">${nameField(user.username==='viewer'?user.hint.slice(0,24).trim():user.username)}${ageFields()}<button class="btn">Finish</button>${msg}</form><p><button class="link" data-do="undo">Cancel and delete this account</button></p>`;
 const productForm=p=>`<form id="product"><h3>${p.id?'Edit '+esc(p.name):'Add a piece'}</h3>
   ${field('p-name','Name','required maxlength="60" placeholder="Black hoodie"',p.name)}
   <label for="p-desc">Description<textarea id="p-desc" rows="2" maxlength="300">${esc(p.description)}</textarea></label>
@@ -291,7 +310,8 @@ const draw=()=>{
   if(page)return drawPage();
   $('accBtn').setAttribute('aria-label',user?.admin?'Open the admin site':user?'Account: '+user.username:'Sign in or create an account');$('accBtn').classList.toggle('in',!!user);
   if(asking)return;
-  if(!user){body.innerHTML=demoNote+guest[view]();return}
+  if(!user){body.innerHTML=door(demoNote+guest[view](),view==='door');if(view==='door')loadWays();return}
+  if(user.fill){body.innerHTML=door(fillForm());return}
   if(recovering&&user.two==='code'){body.innerHTML=codeForm();return}
   if(recovering){body.innerHTML=`<h2>Choose a new password</h2><form id="newPass">${pw('n-pass','New password, 10 characters or more','new-password')}<button class="btn">Save password</button>${msg}</form>`;return}
   if(user.admin){body.innerHTML=`<h2>Hi ${esc(user.username)}</h2><p>You are an admin. Merch, clips, songs, links and statistics are on the admin site.</p><div class="acts"><button class="btn" data-do="admin">Open the admin site</button><button class="link" data-do="out">Sign out</button></div>${msg}`;return}
@@ -302,12 +322,17 @@ const open=()=>{if(!dlg.open){dlg.showModal();dlg.focus()}}; // not on the Close
 const v=i=>$(i).value.trim();
 const https=s=>{let u;try{u=new URL(s)}catch{}if(u?.protocol!=='https:'||/[\s"<>]/.test(s))throw Error('Links must start with https://');return s};
 
+// Checks username, age and terms. Gives back what is kept: the terms version and the age group, never the year
+const grown=()=>{if(v('f-user').length<2)throw Error('Choose a username of at least 2 characters.');const y=+v('f-year'),young=()=>Object.assign(Error('You need to be at least 13 to have an account. Everything else on the site is open to you.'),{young:true});let no;try{no=sessionStorage.getItem('o1-young')}catch{}if(no)throw young();
+  const age=new Date().getFullYear()-y-1;if(!(y>=1900&&age>=-1))throw Error('Check your year of birth.');if(age<13){try{sessionStorage.setItem('o1-young','1')}catch{}throw young()}
+  if(age<16&&!$('f-parent').checked){$('parent').hidden=false;$('f-parent').focus();throw Error('You need the agreement of your parent or guardian.')}if(!$('f-terms').checked)throw Error('Accept the terms to create an account.');
+  return {terms:TERMS,age:age<16?'13 to 15, parent agreed':'16 or older'}};
 const submit={
-  async signIn(){await api.signIn(v('f-email'),$('f-pass').value);await enter(true);if(!page&&user&&!user.admin)dlg.close();record('login')},
-  async signUp(){if(v('f-user').length<2)throw Error('Choose a username of at least 2 characters.');const y=+v('f-year'),young=()=>Error('You need to be at least 13 to have an account. Everything else on the site is open to you.');let no;try{no=sessionStorage.getItem('o1-young')}catch{}if(no)throw young();
-    const age=new Date().getFullYear()-y-1;if(!(y>=1900&&age>=-1))throw Error('Check your year of birth.');if(age<13){try{sessionStorage.setItem('o1-young','1')}catch{}throw young()}
-    if(age<16&&!$('f-parent').checked){$('parent').hidden=false;$('f-parent').focus();throw Error('You need the agreement of your parent or guardian.')}if(!$('f-terms').checked)throw Error('Accept the terms to create an account.');
-    const now=await api.signUp(v('f-email'),$('f-pass').value,v('f-user'),{terms:TERMS,age:age<16?'13 to 15, parent agreed':'16 or older'});if(now){await enter();if(user)dlg.close()}else{body.innerHTML='<h2>Check your email</h2><p>Open the link we sent you to finish creating your account. If you do not see it, look in spam.</p><p><button type="button" class="btn" data-view="in">Back to sign in</button></p>'}},
+  async signIn(){await api.signIn(v('f-email'),$('f-pass').value);if(!page)keepWay('email');await enter(true);if(!page&&user&&!user.admin)dlg.close();record('login')},
+  async signUp(){const agreed=grown();
+    const now=await api.signUp(v('f-email'),$('f-pass').value,v('f-user'),agreed);keepWay('email');if(now){await enter();if(user)dlg.close()}else{body.innerHTML=door('<h2>Check your email</h2><p>Open the link we sent you to finish creating your account. If you do not see it, look in spam.</p><p><button type="button" class="btn" data-view="in">Back to sign in</button></p>')}},
+  async finish(){let agreed;try{agreed=grown()}catch(x){if(x.young){await api.leave();user=null;view='door';draw()}throw x}
+    await api.finish(v('f-user'),agreed);user=await api.me();draw();dlg.close();record('login')},
   async code(){await api.code(v('t-code').replace(/\s/g,''));await enter()},
   async twoAdd(){await api.code(v('t-code').replace(/\s/g,''),twoNew.id);twoNew=null;user=await api.me();draw();say('The phone code is on. Other devices have to sign in again.')},
   async lost(){await api.reset(v('f-email'));say(live||peek?'If this email has an account, a reset link is on its way.':'Demo: no email was sent.')},
@@ -349,7 +374,7 @@ const submit={
     for(const r of rows){const o=site.data.links.find(l=>l.key===r.key);if(o.url!==r.url||o.handle!==r.handle)await api.saveLink(r.key,r.url,r.handle)}
     await api.refresh();draw();say('Links saved. They are live on the site.')}
 };
-const enter=async fresh=>{user=await api.me();if(!page&&fresh&&user?.admin&&!recovering&&live)return toAdmin();if(page&&user?.admin){await site.refresh();tab=location.hash.slice(1)}editing=clipEd=songEd=null;if(user&&!peek)try{localStorage.setItem('o1-member','1')}catch{}draw()};
+const enter=async fresh=>{user=await api.me();if(user&&!page)try{const w=sessionStorage.getItem('o1-way');if(w){sessionStorage.removeItem('o1-way');keepWay(w);fresh=true}}catch{}if(!page&&fresh&&user?.admin&&!recovering&&live)return toAdmin();if(page&&user?.admin){await site.refresh();tab=location.hash.slice(1)}editing=clipEd=songEd=null;if(user&&!peek)try{localStorage.setItem('o1-member','1')}catch{}draw();if(!page&&user?.fill&&!asking)Promise.resolve(window.o1intro).then(open)};
 body.addEventListener('submit',async e=>{e.preventDefault();hide();const b=e.target.querySelector('.btn');if(b.disabled)return;b.disabled=true;say('One moment.');try{try{await (ready??=api.boot())}catch(x){ready=null;throw x}await submit[e.target.id]()}catch(x){say(x.message||'Something went wrong. Try again.',true)}finally{b.disabled=false}});
 body.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;const {view:w,tab:t,do:d,id,range:days,see,screen:size,kind}=b.dataset;
@@ -361,6 +386,11 @@ body.addEventListener('click',async e=>{
   else if(d==='admin')toAdmin();
   else if(d==='retry')start();
   else if(d==='demoAdmin'){if(!page)return toAdmin();mem={email:'admin@example.com',username:'Demo admin',admin:true,owner:true};enter()}
+  else if(d==='way'){const w=b.dataset.way;if(w==='email'){view=been()?'in':'up';draw();$(view==='in'?'f-email':'f-user').focus();return}
+    body.querySelectorAll('.way').forEach(x=>x.disabled=true);say('One moment.');try{sessionStorage.setItem('o1-way',w)}catch{}
+    try{try{await (ready??=api.boot())}catch(x){ready=null;throw x}await api.oauth(w);if(!live){await enter();if(user)dlg.close()}else if(!user)draw()}catch(x){draw();say(x.message,true)}}
+  else if(d==='undo'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Delete this account?';return}
+    b.disabled=true;try{await api.leave();user=null;view='door';draw();say('The account is deleted.')}catch(x){b.disabled=false;say(x.message,true)}}
   else if(d==='skip')dlg.close();
   else if(d==='twoOn'){b.disabled=true;try{twoNew=await api.twoStart();draw();$('t-code').focus()}catch(x){b.disabled=false;say(x.message,true)}}
   else if(d==='twoCancel'){twoNew=null;draw()}
@@ -391,7 +421,7 @@ body.addEventListener('click',async e=>{
   else if(d==='myData'){b.disabled=true;try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(await api.myData(),null,2)],{type:'application/json'}));a.download='only1its-my-data.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);say('Your data is in your downloads.')}catch(x){say(x.message,true)}finally{b.disabled=false}}
   else if(d==='leave'){
     if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Delete my account for good?';return}
-    b.disabled=true;try{await api.leave();user=null;view='up';try{localStorage.removeItem('o1-member')}catch{}draw();body.innerHTML='<h2>Your account is deleted</h2><p>Your feedback and statistics went with it.</p><p><button type="button" class="btn" data-do="skip">Back to the site</button></p>'}catch(x){b.disabled=false;say(x.message,true)}}
+    b.disabled=true;try{await api.leave();user=null;view='door';try{localStorage.removeItem('o1-member');localStorage.removeItem('o1-last')}catch{}draw();body.innerHTML='<h2>Your account is deleted</h2><p>Your feedback and statistics went with it.</p><p><button type="button" class="btn" data-do="skip">Back to the site</button></p>'}catch(x){b.disabled=false;say(x.message,true)}}
   else if(d==='doneAsk'){b.disabled=true;try{await api.doneCollab(id,!asks.find(x=>x.id===id).done);await loadAsks()}catch(x){b.disabled=false;say(x.message,true)}}
   else if(d==='dropAsk'){
     if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Delete for good?';return}
@@ -400,7 +430,7 @@ body.addEventListener('click',async e=>{
   else if(d==='dropNote'){
     if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Delete for good?';return}
     b.disabled=true;try{await api.dropNote(id);await loadNotes();say('Feedback deleted.')}catch(x){b.disabled=false;say(x.message,true)}}
-  else if(d==='out'){try{await api.signOut();user=asks=notes=people=twoNew=null;find='';view='in';draw()}catch(x){say(x.message,true)}}
+  else if(d==='out'){try{await api.signOut();user=asks=notes=people=twoNew=null;find='';view=page?'in':'door';draw()}catch(x){say(x.message,true)}}
 });
 // The eye shows the password only while it is held down, by finger, mouse or keyboard
 const hide=()=>body.querySelectorAll('.pass').forEach(p=>{p.querySelector('input').type='password';p.classList.remove('seen')}),show=b=>{b.parentNode.querySelector('input').type='text';b.parentNode.classList.add('seen')},eye=e=>e.target.closest('.eye');
@@ -430,13 +460,17 @@ ident.then(()=>{if(live&&known&&!user&&!ready){setTimeout(again,2000,0);addEvent
 const arrive=()=>{
   let asked=false;if(!peek)try{asked=sessionStorage.getItem('o1-asked');sessionStorage.setItem('o1-asked','1')}catch{}
   if(asked||user||known&&kept()||recovering||dlg.open||$('accBtn').hidden||/access_token|error_description/.test(location.hash))return;
-  view=been()?'in':'up';draw();open()};
+  view='door';draw();open()};
+if(live&&!known)loadWays(); // ready before the window opens
 // Privacy choices: statistics stay off until someone says yes. Both answers weigh the same, and the choice stays open to change
 let from=null;const bar=$('consent'),askChoice=b=>{from=b;$('choiceNow').textContent=choice===null?'':choice?'Now: allowed.':'Now: not allowed.';bar.hidden=false;if(b)bar.focus()};
 bar.onclick=e=>{const b=e.target.closest('[data-stats]');if(!b)return;choose(b.dataset.stats==='yes');bar.hidden=true;if(from){from.focus();from=null}else arrive()};
 $('choicesBtn').onclick=()=>askChoice($('choicesBtn'));
 const route=()=>{const h=location.hash;if(h==='#choices')askChoice($('choicesBtn'));else if(h==='#your-data')openData();else return;history.replaceState(null,'',location.pathname+location.search)};addEventListener('hashchange',route);
-Promise.all([ident,window.o1intro]).then(()=>{route();if(live&&choice===null&&!navigator.globalPrivacyControl){if(bar.hidden)askChoice()}else arrive()});
+Promise.all([ident,window.o1intro]).then(()=>{route();
+  // Google, Apple or an email link sent the visitor back with a problem
+  if(!user&&/error(_description)?=/.test(location.hash+location.search)){let w;try{w=sessionStorage.getItem('o1-way');sessionStorage.removeItem('o1-way')}catch{}history.replaceState(null,'',location.pathname);view=w?'door':'in';draw();open();say(w?'That did not work, or it was cancelled. Try again or use another way.':'This link is no longer valid. Sign in, or ask for a new link.',true);return}
+  if(user?.fill)return;if(live&&choice===null&&!navigator.globalPrivacyControl){if(bar.hidden)askChoice()}else arrive()});
 addEventListener('o1',e=>ident.then(()=>record(...e.detail)));
 setInterval(ping,30000);document.addEventListener('visibilitychange',ping);
 }}
