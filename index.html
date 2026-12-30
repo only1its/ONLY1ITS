@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'sha256-EpBMZAykbURRGKeVNMFpYxW+muwmoOgoG8TJilewUaI=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js; img-src 'self' data: blob: https://vgpymggebvyzgpfnhymr.supabase.co https://i.ytimg.com https://static-cdn.jtvnw.net https://files.kick.com; media-src 'self' blob: https://vgpymggebvyzgpfnhymr.supabase.co; connect-src 'self' https://vgpymggebvyzgpfnhymr.supabase.co https://decapi.me https://kick.com https://www.youtube.com wss://irc-ws.chat.twitch.tv">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'sha256-HxzJcmtWTUEsqs6cZy1TiPnvEB5Zp5S3x3S1MvoQT9Y=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js; img-src 'self' data: blob: https://vgpymggebvyzgpfnhymr.supabase.co https://i.ytimg.com https://static-cdn.jtvnw.net https://files.kick.com; media-src 'self' blob: https://vgpymggebvyzgpfnhymr.supabase.co; connect-src 'self' https://vgpymggebvyzgpfnhymr.supabase.co https://decapi.me https://kick.com https://www.youtube.com wss://irc-ws.chat.twitch.tv">
 <script src="guard.js"></script>
 <title>ONLY1ITS</title>
 <meta name="claude:search" content="Official hub of the streamer Only1its: Kick and Twitch live status, TikTok and Instagram clips, three quick browser games, a song player, a soundtrack that changes as you scroll, live chat, merch, member accounts and social links. Visitors open a channel, watch a clip or beat a score. Dark brick wall lit by red, green and violet neon signs around the mascot logo, with a beat that makes them pulse. Also: streamer website, link in bio, mini game arcade.">
@@ -223,7 +223,7 @@ a,button,input,select,summary{cursor:url("data:image/svg+xml,%3Csvg%20xmlns%3D%2
 <div class="tape big" aria-hidden="true"><div id="tape"></div></div>
 <section id="clips" class="band">
   <div class="head"><div><h2>Clips from the stream</h2><p>Swipe or use the arrows. Clips start muted, turn the sound on in the player.</p></div></div>
-  <div class="show"><div class="fan" id="fan"><div id="rail" role="group" aria-label="All clips"></div><div class="screen" id="screen"><video id="video" muted playsinline loop controls preload="none"></video><div id="clipErr" hidden><p>This clip can't play here.</p><a class="btn" id="errLink" target="_blank" rel="noopener">Watch the original</a></div></div></div>
+  <div class="show"><div class="fan" id="fan"><div id="rail" role="group" aria-label="All clips"></div><div class="screen" id="screen"><video id="video" muted playsinline loop controls controlslist="nodownload" preload="none"></video><div id="clipErr" hidden><p>This clip can't play here.</p><a class="btn" id="errLink" target="_blank" rel="noopener">Watch the original</a></div></div></div>
   <div class="reel"><button class="arrow" id="clipPrev" aria-label="Previous clip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button><div aria-live="polite"><b id="clipName"></b><small id="clipNo"></small></div><button class="arrow" id="clipNext" aria-label="Next clip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg></button></div>
   <a class="btn" id="clipLink" target="_blank" rel="noopener"></a></div>
 </section>
@@ -368,6 +368,7 @@ $('clipPrev').onclick=()=>turnTo(clip-1);$('clipNext').onclick=()=>turnTo(clip+1
 let grab=null,swiped=false;$('fan').addEventListener('pointerdown',e=>{swiped=false;grab=e.target===vid&&e.clientY>vid.getBoundingClientRect().bottom-84?null:{x:e.clientX,y:e.clientY}});
 addEventListener('pointerup',e=>{if(!grab)return;const dx=e.clientX-grab.x,dy=e.clientY-grab.y;grab=null;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.4){swiped=true;turnTo(clip+(dx<0?1:-1))}});addEventListener('pointercancel',()=>{grab=null});
 $('fan').addEventListener('click',e=>{if(swiped){swiped=false;e.preventDefault();return}const b=e.target.closest('[data-i]');if(b)turnTo(+b.dataset.i)});
+vid.oncontextmenu=e=>e.preventDefault(); // no "Save video as"
 vid.onerror=()=>{$('clipErr').hidden=false};
 vid.onvolumechange=vid.onplay=vid.onpause=()=>{if(!vid.muted&&!vid.paused)tune.pause()};
 const eye=new IntersectionObserver(([e])=>{seen=e.isIntersecting;seen?playClip():vid.pause()},{threshold:.3});
