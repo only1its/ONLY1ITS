@@ -37,6 +37,8 @@ const real={
   async finish(username,agreed){ok(await sb.auth.updateUser({data:{username,...agreed}}));await this.rename(username)},
   async signIn(email,password){ok(await sb.auth.signInWithPassword({email,password}))},
   async signOut(){ok(await sb.auth.signOut({scope:'local'}))},
+  // true or false, or null when the database gives no answer (too many questions)
+  async exists(mail){try{const {data,error}=await sb.rpc('account_exists',{mail});return error?null:data}catch{return null}},
   async reset(email){ok(await sb.auth.resetPasswordForEmail(email,{redirectTo:here()}))},
   async password(password){ok(await sb.auth.updateUser({password}));await sb.auth.signOut({scope:'others'})}, // other devices have to sign in again
   async rename(username){if(!ok(await sb.from('profiles').update({username}).eq('id',user.id).select()).length)throw Error('Name not saved.')},
@@ -96,7 +98,7 @@ const demo={
   async signUp(email,_,username){mem={email,username,admin:false};return true},
   async signIn(email){mem={email,username:email.split('@')[0].slice(0,24),admin:false}},
   async oauth(){mem={email:'member@example.com',username:'Member',admin:false}},async finish(n){mem.username=n},
-  async signOut(){mem=null},async reset(){},async password(){},async rename(n){mem.username=n},
+  async signOut(){mem=null},async exists(){return null},async reset(){},async password(){},async rename(n){mem.username=n},
   async saveLink(k,url,handle){site.data.links=site.data.links.map(l=>l.key===k?{key:k,url,handle}:l)},
   async saveProduct(id,row,file){const p=site.data.products;if(file)row={...row,image_path:URL.createObjectURL(file)};id?Object.assign(p.find(x=>x.id===id),row):p.unshift({id:crypto.randomUUID(),...row})},
   async drop(p){site.data.products=site.data.products.filter(x=>x.id!==p.id)},
@@ -170,7 +172,7 @@ const guest={
   door:()=>`<h2>Join ONLY1ITS</h2><p>Sign in or create an account. It is free, and you can use the site without one.</p><div class="ways">${ways.google?wayBtn('google','Google'):''}${ways.apple?wayBtn('apple','Apple'):''}${wayBtn('email','email')}</div>${msg}${legal}`,
   in:()=>`${page?'':others}<h2>Sign in with email</h2><form id="signIn">${mail()}${pw('f-pass','Password','current-password')}<button class="btn">Sign in</button>${msg}</form><p><button class="link" data-view="lost">Forgot password</button> <button class="link" data-view="up">Create an account</button></p>${legal}`,
   up:()=>`${others}<h2>Create your account</h2><form id="signUp">${nameField()}${mail()}${pw('f-pass','Password, 10 characters or more','new-password')}${ageFields()}<button class="btn">Create account</button>${msg}</form><p><button class="link" data-view="in">I already have an account</button></p>`,
-  lost:()=>`<h2>Reset your password</h2><form id="lost">${mail()}<button class="btn">Send reset link</button>${msg}</form><p><button class="link" data-view="in">Back to sign in</button></p>`
+  lost:()=>`<h2>Reset your password</h2><form id="lost">${mail()}<button class="btn">Send reset link</button>${msg}</form><p><button class="link" data-view="in">Back to sign in</button>${page?'':' <button class="link" data-view="up">Create an account</button>'}</p>`
 };
 const fillForm=()=>`<h2>One last step</h2><p>You are signed in as ${esc(user.email)}. Finish your account to use it.</p><form id="finish">${nameField(user.username==='viewer'?user.hint.slice(0,24).trim():user.username)}${ageFields()}<button class="btn">Finish</button>${msg}</form><p><button class="link" data-do="undo">Cancel and delete this account</button></p>`;
 const productForm=p=>`<form id="product"><h3>${p.id?'Edit '+esc(p.name):'Add a piece'}</h3>
@@ -346,7 +348,8 @@ const submit={
     await api.finish(v('f-user'),agreed);user=await api.me();draw();dlg.close();record('login')},
   async code(){await guarded(()=>api.code(v('t-code').replace(/\s/g,'')));tries.set({});await enter()},
   async twoAdd(){await api.code(v('t-code').replace(/\s/g,''),twoNew.id);twoNew=null;user=await api.me();draw();say('The phone code is on. Other devices have to sign in again.')},
-  async lost(){await api.reset(v('f-email'));say(live||peek?'If this email has an account, a reset link is on its way.':'Demo: no email was sent.')},
+  async lost(){const mail=v('f-email'),has=await api.exists(mail);if(has===false)throw Error('This account does not exist. Check the email'+(page?'.':', or create an account.'));
+    await api.reset(mail);say(!live&&!peek?'Demo: no email was sent.':has?'Account found. You will get an email with a reset link soon. Check your spam folder too.':'If this email has an account, a reset link is on its way.')},
   async rename(){const n=v('r-name');if(n.length<2)throw Error('Use at least 2 characters.');await api.rename(n);user.username=n;draw();say('Name saved.')},
   async newPass(){await api.password($('n-pass').value);const r=recovering;recovering=false;draw();if(r)history.replaceState(null,'',here());say(live||peek?'Password saved.':'Demo: password not changed.')},
   async product(){
