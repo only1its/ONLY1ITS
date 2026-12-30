@@ -272,7 +272,7 @@ const draw=()=>{
   body.innerHTML=`${demoNote}<h2>Hi ${esc(user.username)}</h2><p class="who">${esc(user.email)} <button class="link" data-do="out">Sign out</button></p><div class="panel">${panels.profile()}</div>`;
 };
 const say=(t,bad)=>{let m=$('msg');if(m){m.textContent=t;m.className=bad?'bad':'good'}};
-const open=()=>{if(!dlg.open)dlg.showModal()};
+const open=()=>{if(!dlg.open){dlg.showModal();dlg.focus()}}; // not on the Close button, which would look pressed
 const v=i=>$(i).value.trim();
 const https=s=>{let u;try{u=new URL(s)}catch{}if(u?.protocol!=='https:'||/[\s"<>]/.test(s))throw Error('Links must start with https://');return s};
 
@@ -367,11 +367,9 @@ for(const t of ['pointerup','pointercancel','keyup','blur'])addEventListener(t,h
 let ready;const start=()=>ready??=api.boot().then(enter).catch(e=>{ready=null;dlg.classList.toggle('gate',page);body.innerHTML='<h2>'+(page?'The admin site could not open':'Accounts')+'</h2><p></p><button class="btn" data-do="retry">Try again</button>';body.querySelector('p').textContent=e.message});
 if(page){start();addEventListener('popstate',()=>{if(user?.admin){tab=location.hash.slice(1);editing=clipEd=songEd=null;draw()}})}else{
 $('accX').onclick=()=>dlg.close();
-// Outside the frame the cursor turns into an X, and a click there closes the window. Not while a message is being written
+// A click outside the frame closes the window. Not while a message is being written
 let downOut=false;const out=e=>{if(!dlg.open||asking||recovering||e.target!==dlg)return false;const r=dlg.getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom};
-addEventListener('pointermove',e=>dlg.classList.toggle('leave',out(e)),true);
 dlg.addEventListener('pointerdown',e=>{downOut=out(e)});dlg.addEventListener('click',e=>{if(downOut&&out(e))dlg.close();downOut=false});
-dlg.addEventListener('close',()=>dlg.classList.remove('leave'));
 $('accBtn').onclick=()=>{doneAsking();const go=()=>{if(user?.admin&&!recovering){toAdmin();return true}};if(go())return;if(!ready)body.innerHTML='<p>One moment.</p>';open();start().then(go)};
 $('noteBtn').onclick=()=>{asking=true;body.innerHTML=noteForm();open()};
 $('collabBtn').onclick=()=>{asking=true;body.innerHTML=collabForm();open()};
