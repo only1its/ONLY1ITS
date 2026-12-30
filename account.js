@@ -178,10 +178,27 @@ const guest={
   lost:()=>`<h2>Reset your password</h2><form id="lost">${mail()}<button class="btn">Send reset link</button>${msg}</form><p><button class="link" data-view="in">Back to sign in</button>${page?'':' <button class="link" data-view="up">Create an account</button>'}</p>`
 };
 const fillForm=()=>`<h2>One last step</h2><p>You are signed in as ${esc(user.email)}. Finish your account to use it.</p><form id="finish">${nameField(user.username==='viewer'?user.hint.slice(0,24).trim():user.username)}${ageFields()}<button class="btn">Finish</button>${msg}</form><p><button class="link" data-do="undo">Cancel and delete this account</button></p>`;
+const SIZES=['XS','S','M','L','XL','XXL'],COLORS={Black:'#111111',White:'#f5f5f5',Grey:'#8a8a8a',Red:'#c4161f',Burgundy:'#5e1220',Pink:'#f08bb4',Orange:'#ee7a1c',Yellow:'#f2c82e',Green:'#1f7a3f',Blue:'#2563d9',Navy:'#16213f',Purple:'#6b35b8',Brown:'#5f3d28',Beige:'#d9c6a5'};
+const cut=s=>String(s||'').split(',').map(x=>x.trim()).filter(Boolean);
+const colorsOf=p=>cut(p.colors).map(x=>x.split('|')).filter(([n,h])=>n&&/^#[0-9a-f]{6}$/.test(h));
+const colorChip=(n,h,on)=>`<label class="chip"><input type="checkbox" name="p-color" value="${esc(n)}|${h}" ${on?'checked':''}><i style="background:${h}"></i>${esc(n)}</label>`;
+const options=p=>{const s=cut(p.sizes),up=s.map(x=>x.toUpperCase()),c=colorsOf(p),own=c.filter(([n,h])=>COLORS[n]!==h);
+  return `<fieldset><legend>Sizes</legend><div class="chips">${SIZES.map(x=>`<label class="chip"><input type="checkbox" name="p-size" value="${x}" ${up.includes(x)?'checked':''}>${x}</label>`).join('')}</div>${field('p-sizes','Other sizes, optional','maxlength="30" placeholder="3XL, One size"',s.filter(x=>!SIZES.includes(x.toUpperCase())).join(', '))}</fieldset>
+  <fieldset><legend>Colors</legend><div class="chips" id="p-colors">${Object.entries(COLORS).map(([n,h])=>colorChip(n,h,c.some(x=>x[0]===n&&x[1]===h))).join('')}${own.map(([n,h])=>colorChip(n,h,true)).join('')}</div>
+  <div class="own">${field('p-cname','Another color, optional','maxlength="20" placeholder="Mint"')}<label for="p-chex">Shade<input id="p-chex" type="color" value="#7fd1ae"></label><button type="button" class="btn alt" id="p-cadd">Add color</button></div></fieldset>
+  <fieldset><legend>Sold out now</legend><p class="who">Tick what is finished. Visitors see it crossed out and cannot order it.</p><div class="chips" id="p-gone">${goneChips(s,c,cut(p.sold_out))}</div></fieldset>`};
+// Which of the ticked sizes and colors are sold out
+const goneChips=(sizes,colors,gone)=>[...sizes.map(n=>['size:'+n,n]),...colors.map(([n,h])=>['color:'+n,n,h])].map(([k,n,h])=>`<label class="chip out"><input type="checkbox" name="p-gone" value="${esc(k)}" ${gone.includes(k)?'checked':''}>${h?`<i style="background:${h}"></i>`:''}${esc(n)}</label>`).join('')||'<span class="who">Tick sizes or colors first.</span>';
+const ticked=n=>[...document.querySelectorAll('[name='+n+']:checked')].map(x=>x.value),formSizes=()=>[...new Set([...ticked('p-size'),...cut(v('p-sizes'))])];
+const drawGone=()=>{if($('p-gone'))$('p-gone').innerHTML=goneChips(formSizes(),ticked('p-color').map(x=>x.split('|')),ticked('p-gone'))};
+const addColor=()=>{const n=v('p-cname').replace(/[|,<>"]/g,' ').replace(/\s+/g,' ').trim();if(!n)return false;
+  const same=[...document.querySelectorAll('[name=p-color]')].find(x=>x.value.split('|')[0].toLowerCase()===n.toLowerCase());same?.closest('label').remove();
+  $('p-colors').insertAdjacentHTML('beforeend',colorChip(n,$('p-chex').value.toLowerCase(),true));$('p-cname').value='';drawGone();return true};
 const productForm=p=>`<form id="product"><h3>${p.id?'Edit '+esc(p.name):'Add a piece'}</h3>
   ${field('p-name','Name','required maxlength="60" placeholder="Black hoodie"',p.name)}
   <label for="p-desc">Description<textarea id="p-desc" rows="2" maxlength="300">${esc(p.description)}</textarea></label>
-  <div class="two">${field('p-price','Price in MAD','type="number" min="0" max="99999" step="0.01" inputmode="decimal"',p.price)}${field('p-sizes','Sizes','maxlength="60" placeholder="S, M, L, XL"',p.sizes)}</div>
+  ${field('p-price','Price in MAD','type="number" min="0" max="99999" step="0.01" inputmode="decimal"',p.price)}
+  ${options(p)}
   <label for="p-status">Status<select id="p-status">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${k===p.status?'selected':''}>${v}</option>`).join('')}</select></label>
   ${field('p-buy','Order link, optional','type="url" maxlength="300" placeholder="https://"',p.buy_url)}
   <label for="p-img">Photo, JPG, PNG or WebP up to 5 MB<input id="p-img" type="file" accept="image/jpeg,image/png,image/webp"></label>
@@ -282,7 +299,7 @@ const panels={
   stats:()=>'<div id="stats"><p>Loading the statistics.</p></div>',
   songs:()=>`${songForm(songEd||{})}<div class="list"><h3>Songs in order</h3>${songsNow().map((s,i)=>`<div class="line clipline">${site.songPic(s)?`<img src="${esc(site.songPic(s))}" alt="">`:'<span class="noimg">No cover</span>'}<div><b>${esc(s.title)}</b><br>${esc(s.artist)}${site.yt(s.audio_path)?`${s.artist?', ':''}YouTube`:''}</div><div class="acts">${i?`<button class="link" data-do="upSong" data-id="${esc(s.id)}">Move up</button>`:''}<button class="link" data-do="editSong" data-id="${esc(s.id)}">Edit</button><button class="link" data-do="dropSong" data-id="${esc(s.id)}">Delete</button></div></div>`).join('')||'<p>No songs yet. Until you add one, visitors see that songs are on the way.</p>'}</div>`,
   clips:()=>`${clipForm(clipEd||{})}<div class="list"><h3>Clips in order</h3>${sorted().map((c,i)=>`<div class="line clipline">${c.poster_path?`<img src="${esc(site.media(c.poster_path))}" alt="">`:'<span class="noimg">No picture</span>'}<b>${esc(c.title)}</b><div class="acts">${i?`<button class="link" data-do="upClip" data-id="${esc(c.id)}">Move up</button>`:''}<button class="link" data-do="editClip" data-id="${esc(c.id)}">Edit</button><button class="link" data-do="dropClip" data-id="${esc(c.id)}">Delete</button></div></div>`).join('')||'<p>No clips. The section is hidden until you add one.</p>'}</div>`,
-  products:()=>`${productForm(editing||{status:'soon'})}<div class="list"><h3>On the site now</h3>${site.data.products.map(p=>`<div class="line">${p.image_path?`<img src="${esc(site.image(p))}" alt="">`:'<span class="noimg">No photo</span>'}<div><b>${esc(p.name)}</b><br>${esc(site.price(p))} ${STATUS[p.status]}</div><button class="link" data-do="edit" data-id="${esc(p.id)}">Edit</button><button class="link" data-do="drop" data-id="${esc(p.id)}">Delete</button></div>`).join('')||'<p>No merch yet. Until you add a piece, visitors see the design ideas.</p>'}</div>`,
+  products:()=>`${productForm(editing||{status:'soon'})}<div class="list"><h3>On the site now</h3>${site.data.products.map(p=>`<div class="line">${p.image_path?`<img src="${esc(site.image(p))}" alt="">`:'<span class="noimg">No photo</span>'}<div><b>${esc(p.name)}</b><br>${esc(site.price(p))} ${STATUS[p.status]}${p.sizes?'<br><span class="who">'+esc(p.sizes)+'</span>':''}${colorsOf(p).length?'<br><span class="who">'+colorsOf(p).map(([n])=>esc(n)).join(', ')+'</span>':''}${p.sold_out?'<br><span class="who">Sold out: '+cut(p.sold_out).map(x=>esc(x.replace(/^\w+:/,''))).join(', ')+'</span>':''}</div><button class="link" data-do="edit" data-id="${esc(p.id)}">Edit</button><button class="link" data-do="drop" data-id="${esc(p.id)}">Delete</button></div>`).join('')||'<p>No merch yet. Until you add a piece, visitors see the design ideas.</p>'}</div>`,
   links:()=>`<form id="links-form"><h3>Channel links</h3>${site.data.links.map(l=>`<div class="two">${field('l-'+l.key,NAMES[l.key]+' link','type="url" required maxlength="300"',l.url)}${field('h-'+l.key,'Text shown','required maxlength="40"',l.handle)}</div>`).join('')}<button class="btn">Save links</button>${msg}</form>`,
   profile:()=>twoNew?twoView():twoView()+`<form id="rename"><h3>Your name</h3>${field('r-name','Username','required minlength="2" maxlength="24"',user.username)}<button class="btn">Save name</button>${msg}</form><form id="newPass"><h3>Change password</h3>${pw('n-pass','New password, 10 characters or more','new-password')}<button class="btn">Save password</button></form>${user.admin?'':`<div class="list"><h3>Your data</h3><p>Download everything the site keeps about you, or delete your account with your feedback and statistics. Deleting cannot be undone.</p><div class="acts"><button class="link" data-do="myData">Download my data</button><button class="link" data-do="leave">Delete my account</button></div></div>`}`
 };
@@ -358,9 +375,12 @@ const submit={
   async product(){
     const f=$('p-img').files[0],buy=v('p-buy');if(!v('p-name'))throw Error('Give the piece a name.');
     if(f&&!['image/jpeg','image/png','image/webp'].includes(f.type))throw Error('Use a JPG, PNG or WebP photo.');if(f&&f.size>5242880)throw Error('This photo is over 5 MB. Use a smaller one.');
-    const row={name:v('p-name'),description:v('p-desc'),price:v('p-price')===''?null:+v('p-price'),sizes:v('p-sizes'),status:$('p-status').value,buy_url:buy?https(buy):null},was=!!editing;
+    addColor();drawGone();const sizes=formSizes().join(', '),colors=ticked('p-color'),gone=ticked('p-gone');
+    if(sizes.length>60)throw Error('Too many sizes. Keep the list shorter.');if(colors.length>10)throw Error('Choose 10 colors at most.');
+    const row={name:v('p-name'),description:v('p-desc'),price:v('p-price')===''?null:+v('p-price'),sizes,status:$('p-status').value,buy_url:buy?https(buy):null},was=!!editing;
+    if(colors.length||site.data.products.some(p=>'colors' in p))row.colors=colors.join(',');if(gone.length||site.data.products.some(p=>'sold_out' in p))row.sold_out=gone.join(',');
     if(row.status==='available'&&row.price===null)throw Error('Give the price. People must see it before they order.');
-    await api.saveProduct(editing?.id,row,f,editing?.image_path);editing=null;await api.refresh();draw();say(was?'Changes saved.':'Added. It is on the site now.')},
+    try{await api.saveProduct(editing?.id,row,f,editing?.image_path)}catch(x){throw /'(colors|sold_out)' column|column .*(colors|sold_out)/.test(x.message)?Error('Colors are not installed yet. Run colors.sql in Supabase.'):x}editing=null;await api.refresh();draw();say(was?'Changes saved.':'Added. It is on the site now.')},
   async clip(){
     const f=$('c-file').files[0],url=v('c-url'),old=clipEd;if(!v('c-title'))throw Error('Give the clip a title.');if(!old&&!f)throw Error('Choose a video.');
     if(f&&!['video/mp4','video/webm'].includes(f.type))throw Error('Use an MP4 or WebM video.');if(f&&f.size>52428800)throw Error('This video is over 50 MB. Make it shorter or compress it.');
@@ -392,6 +412,8 @@ const submit={
     await api.refresh();draw();say('Links saved. They are live on the site.')}
 };
 const enter=async fresh=>{user=await api.me();if(user&&!page)try{const w=sessionStorage.getItem('o1-way');if(w){sessionStorage.removeItem('o1-way');keepWay(w);fresh=true}}catch{}if(!page&&fresh&&user?.admin&&!recovering&&live)return toAdmin();if(page&&user?.admin){await site.refresh();tab=location.hash.slice(1)}editing=clipEd=songEd=null;if(user&&!peek)try{localStorage.setItem('o1-member','1')}catch{}draw();if(!page&&user?.fill&&!asking)open()};
+body.addEventListener('change',e=>{if(/^p-(size|color)$/.test(e.target.name)||e.target.id==='p-sizes')drawGone()});
+body.addEventListener('click',e=>{if(e.target.closest('#p-cadd')&&!addColor()){say('Write the name of the color first.',true);$('p-cname').focus()}});
 body.addEventListener('submit',async e=>{e.preventDefault();hide();const b=e.target.querySelector('.btn');if(b.disabled)return;b.disabled=true;say('One moment.');try{try{await (ready??=api.boot())}catch(x){ready=null;throw x}await submit[e.target.id]()}catch(x){say(x.message||'Something went wrong. Try again.',true)}finally{b.disabled=false;rest()}});
 body.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;const {view:w,tab:t,do:d,id,range:days,see,screen:size,kind}=b.dataset;
