@@ -46,6 +46,9 @@ h1,h2,.live .big,.links .big,.mark{color:#fff;text-shadow:0 0 3px var(--c),0 0 1
 .btn,.live u{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:10px 24px;font-weight:700;text-decoration:none;border-radius:99px;background:var(--deep);color:#fff;box-shadow:0 0 22px #ff2b3d73,inset 0 1px 0 #ffffff59;transition:box-shadow .2s,background .2s}
 .btn:hover{background:#e3202b;box-shadow:0 0 38px #ff2b3dcc,inset 0 1px 0 #ffffff80}
 header{position:sticky;top:0;z-index:5;background:#08050b;display:flex;align-items:center;gap:clamp(12px,2.4vw,34px);padding:8px max(5vw,16px,calc((100vw - 1240px)/2));border-bottom:1px solid var(--line)}
+/* A pane of glass: what passes behind it shows through, blurred, with light caught on the edges */
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){@media not (prefers-reduced-transparency:reduce){header{background:linear-gradient(105deg,#ffffff24,#ffffff0a 22%,#ffffff03 46%,#ffffff17 58%,#ffffff05 72%,#ffffff1a),linear-gradient(#0a060d40,#0a060d8c);-webkit-backdrop-filter:blur(11px) saturate(1.7) brightness(1.08);backdrop-filter:blur(11px) saturate(1.7) brightness(1.08);border-bottom-color:#ffffff2e;box-shadow:inset 0 1px #ffffff57,inset 0 -1px 10px #ffffff0f,0 12px 30px #0000006b}
+header a:not(.big){--soft:#f3eaf0}main #top::before{top:-64px}}}
 header .big{margin-right:auto;font-size:25px;text-decoration:none}i{color:#ff4152;text-shadow:0 0 2px #08050b}
 header .big small{display:block;font-size:14px;line-height:1;letter-spacing:.14em;margin-bottom:2px;color:#ff8f99;text-shadow:0 0 10px var(--red)}header .big{line-height:1}
 header a:not(.big){text-decoration:none;font-weight:500;padding:10px 0;color:var(--soft);transition:color .2s,text-shadow .2s}header a:not(.big):hover,header a[aria-current]{color:#fff!important;text-shadow:0 0 10px var(--red),0 0 22px var(--red)}
