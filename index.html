@@ -80,6 +80,8 @@ h1{animation:strike 1.3s linear}@keyframes strike{0%,18%,46%{opacity:.18}20%,44%
 .screen,.clip{position:absolute;left:50%;top:0;width:var(--w);height:100%;margin-left:calc(var(--w)/-2);border-radius:26px;overflow:hidden;background:#000}
 .screen{z-index:9;opacity:0;visibility:hidden}.screen.on{opacity:1;visibility:visible;transition:opacity .25s}
 .screen video{width:100%;height:100%;object-fit:cover;display:block}
+/* Full screen: the whole 9:16 picture, black on the sides */
+.screen video:fullscreen{object-fit:contain;background:#000}.screen video:-webkit-full-screen{object-fit:contain;background:#000}
 #clipErr{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:16px;text-align:center;padding:24px;background:var(--panel)}
 .clip{padding:0;border:2px solid #ffffff2e;color:var(--ink);box-shadow:0 26px 60px #000c;z-index:calc(8 - var(--far));opacity:var(--see);filter:brightness(calc(1 - var(--far)*.3));transform:translateX(calc(var(--o)*var(--gap,72%))) translateZ(calc(var(--far)*-150px)) rotateY(calc(var(--side)*-34deg));transition:transform .55s cubic-bezier(.2,.8,.2,1),opacity .4s,filter .4s,visibility .4s}
 .clip.off{visibility:hidden}.clip.jump{transition:none}.clip img{display:block;width:100%;height:100%;object-fit:cover;background:#1d1220;pointer-events:none}.clip:not([aria-pressed=true]):hover{filter:brightness(1);border-color:#ff8f99}
