@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'sha256-/WBF9wicr+cJSWabPWce8tpbqicIPTgtyBW5a1wbEB0=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js; img-src 'self' data: blob: https://vgpymggebvyzgpfnhymr.supabase.co https://i.ytimg.com https://static-cdn.jtvnw.net https://files.kick.com; media-src 'self' blob: https://vgpymggebvyzgpfnhymr.supabase.co; frame-src https://player.kick.com https://player.twitch.tv; connect-src 'self' https://vgpymggebvyzgpfnhymr.supabase.co https://decapi.me https://kick.com https://www.youtube.com wss://irc-ws.chat.twitch.tv">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'sha256-iul/acXKeP21vCRZvfclPtIojIwsV/U6ZktKA3Gh80k=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js; img-src 'self' data: blob: https://vgpymggebvyzgpfnhymr.supabase.co https://i.ytimg.com https://static-cdn.jtvnw.net https://files.kick.com; media-src 'self' blob: https://vgpymggebvyzgpfnhymr.supabase.co; frame-src https://player.kick.com https://player.twitch.tv; connect-src 'self' https://vgpymggebvyzgpfnhymr.supabase.co https://decapi.me https://kick.com https://www.youtube.com wss://irc-ws.chat.twitch.tv">
 <script src="guard.js"></script>
 <title>ONLY1ITS</title>
 <meta name="claude:search" content="Official hub of the streamer Only1its: Kick and Twitch live status, TikTok and Instagram clips, a screen that plays the live stream, a song player, a soundtrack that changes as you scroll, live chat, merch, member accounts and social links. Visitors open a channel, watch the live stream or a clip. Dark brick wall lit by red, green and violet neon signs around the mascot logo, with a beat that makes them pulse. Also: streamer website, link in bio, live stream player.">
@@ -163,8 +163,7 @@ footer{color:var(--soft);padding:clamp(40px,6vw,80px) 16px 48px;text-align:cente
 
 #dock{position:fixed;z-index:6;left:0;right:0;bottom:0;display:flex;align-items:center;gap:10px;background:#0d070f;border-top:2px solid #ff8f99;box-shadow:0 0 5px var(--red),0 0 28px #ff2b3d66;padding:8px max(16px,calc((100vw - 1240px)/2))}
 #dock button{min-height:44px;min-width:44px;font-weight:700;border-radius:99px}#dock button:hover{background:#3a1420}#dock svg{width:20px;height:20px;fill:currentColor;display:block;margin:auto}
-#dock.quiet{background:none;border:0;box-shadow:none;pointer-events:none;justify-content:flex-end}#dock.quiet #chatBtn{pointer-events:auto;box-shadow:0 0 18px #ff2b3d80,0 4px 20px #000}#track{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}#vol{width:110px;height:44px;accent-color:var(--red)}
-#dock #chatBtn{background:var(--deep);padding:0 22px;box-shadow:0 0 18px #ff2b3d80}
+#dock.quiet{background:none;border:0;box-shadow:none;pointer-events:none;justify-content:flex-end}#track{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}#vol{width:110px;height:44px;accent-color:var(--red)}
 #chat{position:fixed;z-index:6;right:16px;bottom:78px;width:min(380px,calc(100vw - 32px));height:min(520px,calc(100dvh - 160px));background:var(--panel);border-radius:20px;overflow:hidden;display:grid;grid-template-rows:auto 1fr auto}
 #chat>div{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;gap:10px}#chat button{width:44px;height:44px;font-size:24px}#box{position:relative;overflow:hidden;border-block:1px solid var(--line)}#lines{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;padding:10px 16px}#chatNote{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:28px;pointer-events:none}#chatNote:empty{display:none}
 .msg{padding:5px 0;overflow-wrap:anywhere;line-height:1.45}.msg svg{display:inline-block;width:14px;height:14px;fill:var(--c);vertical-align:-1px;margin-right:7px}.msg b{color:color-mix(in srgb,var(--u) 62%,#fff)}.msg img{height:26px;width:auto;vertical-align:middle}#chat #toEnd{position:absolute;bottom:10px;left:50%;translate:-50%;width:auto;height:44px;font-size:15px;white-space:nowrap}
@@ -272,7 +271,7 @@ a,button,input,select,summary{cursor:url("data:image/svg+xml,%3Csvg%20xmlns%3D%2
 </section>
 <section id="play" class="band">
   <div class="head"><div><h2>Watch the stream here</h2><p>Live from Kick and Twitch, without leaving the site.</p></div><div class="tabs" id="tabs"><b id="pill" aria-hidden="true"></b><button class="tab" data-ch="kick"><i></i>Kick</button><button class="tab" data-ch="twitch"><i></i>Twitch</button></div></div>
-  <div id="set"><div id="tv"><div id="tvIn"></div><div id="zap" aria-hidden="true"></div></div><div class="under"><span id="tvNow" role="status"></span><button id="tvStop" hidden>Close the player</button><button id="tvChat">Open the chat</button><a id="tvOut" target="_blank" rel="noopener"></a></div></div>
+  <div id="set"><div id="tv"><div id="tvIn"></div><div id="zap" aria-hidden="true"></div></div><div class="under"><span id="tvNow" role="status"></span><button id="tvStop" hidden>Close the player</button><button id="tvChat" aria-expanded="false">Open the chat</button><a id="tvOut" target="_blank" rel="noopener"></a></div></div>
 </section>
 <section id="merch" class="band">
   <div class="head"><div><h2 id="mTitle">Merch is coming</h2><p id="mText">First design ideas, nothing is on sale yet. Try the colours and tell us your favourite on Discord.</p></div><a class="btn" href="https://discord.gg/ec4BXg7svA" data-link="discord">Vote on Discord</a></div>
@@ -292,7 +291,7 @@ a,button,input,select,summary{cursor:url("data:image/svg+xml,%3Csvg%20xmlns%3D%2
 <dialog id="acc" aria-label="Account" autofocus tabindex="-1"><button id="accX" aria-label="Close"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13"/><path d="M8.500 11l4.500 4.500M13 11l-4.500 4.500M19 11l4.500 4.500M23.500 11L19 15.500M11 22.500q2.500-3 5 0t5 0" fill="none"/></svg><span>Close</span></button><div id="accBody"></div></dialog>
 <footer><span class="big mark" aria-hidden="true">ONLY<i>1</i>ITS</span><nav class="legal" aria-label="Legal"><a href="privacy.html">Privacy policy</a><a href="cookies.html">Cookie policy</a><a href="terms.html">Terms of service</a><button id="dataBtn">Your data</button><button id="choicesBtn">Privacy choices</button></nav><small id="privacy">Statistics run only if you allow them. The admins of the site can see the username and email of members.</small><span>© 2026 ONLY1ITS</span></footer>
 <div id="chat" role="dialog" aria-label="Live chat" hidden><div><b>Live chat</b><button id="chatX" aria-label="Close chat">×</button></div><section id="box"><div id="lines" role="log" aria-label="Messages from Kick and Twitch" tabindex="0"></div><p id="chatNote"></p><button id="toEnd" class="btn" hidden>New messages</button></section><div><a href="https://kick.com/only1its" data-link="kick">Reply on Kick</a><a href="https://www.twitch.tv/only1its" data-link="twitch">Reply on Twitch</a></div></div>
-<div id="dock" class="quiet"><button id="pp" aria-label="Stop the song"></button><span id="track" role="status"></span><input id="vol" type="range" min="0" max="100" aria-label="Volume"><button id="chatBtn" aria-expanded="false">Chat</button></div>
+<div id="dock" class="quiet"><button id="pp" aria-label="Stop the song"></button><span id="track" role="status"></span><input id="vol" type="range" min="0" max="100" aria-label="Volume"></div>
 
 <script src="config.js"></script>
 <script>
@@ -466,7 +465,7 @@ let zaps=0;const zap=async()=>{const p=$('tvIn'),z=$('zap'),id=++zaps;
     await run(p,[{transform:'scale(0,.008)',filter:'brightness(1.8)'},{transform:'scale(1,.008)',filter:'brightness(1.8)',offset:.4},{transform:'none',filter:'none'}],{duration:420,easing:'cubic-bezier(.2,.8,.2,1)'});
     p.getAnimations().forEach(a=>a.cancel())}catch{}}; // cancelled: a newer change has taken over
 new ResizeObserver(pill).observe($('tabs').querySelector('.tab'));
-$('tvChat').onclick=()=>{if($('chatBtn').getAttribute('aria-expanded')!=='true')$('chatBtn').click()};tune.addEventListener('play',tvStop);tvFace();
+tune.addEventListener('play',tvStop);tvFace();
 
 // ----- Merch ideas
 const C={noir:['Noir','#211d1f'],blanc:['Blanc','#fbf9fa'],rouge:['Rouge','#c8141c']};
@@ -556,10 +555,10 @@ const kickChat=async n=>{let wait=4000;
     kickAt=0;note()
   }catch{down.kick=true;wait=Math.min(60000,8000*2**kickAt++);note()}
   if(chatOn&&n===round)setTimeout(()=>{if(chatOn&&n===round)kickChat(n)},wait)};
-const chat=o=>{if(o)track('chat');$('chat').hidden=!o;$('chatBtn').setAttribute('aria-expanded',o);if(o===chatOn)return;chatOn=o;const n=++round;
+const chat=o=>{if(o)track('chat');$('chat').hidden=!o;$('tvChat').setAttribute('aria-expanded',o);$('tvChat').textContent=o?'Close the chat':'Open the chat';if(o===chatOn)return;chatOn=o;const n=++round;
   if(o){note();lines.scrollTop=1e9;if(!framed){again=kickAt=0;twitchChat(n);kickChat(n)}}else{sock?.close();sock=null}};
-$('chatBtn').onclick=()=>{chat($('chat').hidden);if(!$('chat').hidden)$('chatX').focus()};$('chatX').onclick=()=>{chat(false);$('chatBtn').focus()};
-addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('chat').hidden&&!$('acc').open){const back=$('chat').contains(document.activeElement);chat(false);if(back)$('chatBtn').focus()}});
+$('tvChat').onclick=()=>{chat($('chat').hidden);if(!$('chat').hidden)$('chatX').focus()};$('chatX').onclick=()=>{chat(false);$('tvChat').focus()};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('chat').hidden&&!$('acc').open){const back=$('chat').contains(document.activeElement);chat(false);if(back)$('tvChat').focus()}});
 
 // ----- Links and merch saved by the admin. Without them the page keeps its built-in content
 const site=window.site={place,
