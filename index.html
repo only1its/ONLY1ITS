@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'sha256-8HKORNPcuR3G9T8t0NSsu4nfiyp2S/sACNyLlZzrXFk=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js; img-src 'self' data: blob: https://vgpymggebvyzgpfnhymr.supabase.co https://i.ytimg.com https://files.kick.com; media-src 'self' blob: https://vgpymggebvyzgpfnhymr.supabase.co; frame-src https://player.kick.com https://player.twitch.tv https://www.twitch.tv; connect-src 'self' https://vgpymggebvyzgpfnhymr.supabase.co https://decapi.me https://kick.com https://www.youtube.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'sha256-OaZhkB3tvXSalgpOZA3xDUu7hIXK42H81uuR28bXAww=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js; img-src 'self' data: blob: https://vgpymggebvyzgpfnhymr.supabase.co https://i.ytimg.com https://files.kick.com; media-src 'self' blob: https://vgpymggebvyzgpfnhymr.supabase.co; frame-src https://player.kick.com https://player.twitch.tv https://www.twitch.tv; connect-src 'self' https://vgpymggebvyzgpfnhymr.supabase.co https://decapi.me https://kick.com https://www.youtube.com">
 <script src="guard.js"></script>
 <title>ONLY1ITS</title>
 <meta name="claude:search" content="Official hub of the streamer Only1its: Kick and Twitch live status, TikTok and Instagram clips, a screen that plays the live stream, a song player, a soundtrack that changes as you scroll, live chat, merch, member accounts and social links. Visitors open a channel, watch the live stream or a clip. Dark brick wall lit by red, green and violet neon signs around the mascot logo, with a beat that makes them pulse. Also: streamer website, link in bio, live stream player.">
@@ -76,7 +76,7 @@ position:relative}
 .live::after,#logo::after{content:"";position:absolute;z-index:-1;pointer-events:none;left:9%;right:9%;bottom:calc(100% - 3px);height:500px;background:var(--chain) 0 100%/30px 500px no-repeat,var(--chain) 100% 100%/30px 500px no-repeat;filter:drop-shadow(7px 11px 4px #000b)}
 #logo::after{left:calc(25% - 15px);right:calc(25% - 15px);bottom:86.500%}#logo img{background:url(steel-plate-l.webp) 0 0/100% 100%}
 #logo{display:block;padding:0;position:relative;z-index:1;width:100%}
-#logo img{position:relative;display:block;width:100%;height:auto;transition:transform .15s ease-out;animation:lamp 12s 1.300s linear infinite}
+#logo img{position:relative;display:block;width:100%;height:auto;transition:transform .8s ease-out;animation:lamp 12s 1.300s linear infinite}
 #logo::before{content:"";position:absolute;inset:-6%;border-radius:50%;background:radial-gradient(closest-side,#ff2b3dcc 30%,#ff2b3d55 66%,#ff2b3d00);opacity:.8;animation:halo 12s 1.300s linear infinite}
 #top::after{content:"";position:absolute;inset:-90px 0 0;z-index:-2;pointer-events:none;opacity:0;background:radial-gradient(44% 64% at 50% 40%,#0b060df2 30%,#0b060dc7 58%,#0b060d00);animation:shade 12s 1.300s linear infinite}
 @keyframes shade{0%{opacity:0}25%{opacity:0}28.333%{opacity:1}35.833%{opacity:1}36.083%{opacity:0}37%{opacity:0}37.167%{opacity:0}38.111%{opacity:1}40%{opacity:1}40.25%{opacity:0}45%{opacity:0}80.833%{opacity:0}84.167%{opacity:1}90.833%{opacity:1}91.083%{opacity:0}95.833%{opacity:0}to{opacity:0}}
@@ -289,6 +289,8 @@ a,button,input,select,summary{cursor:url("data:image/svg+xml,%3Csvg%20xmlns%3D%2
 #top.offK #kick>u,#top.offT #twitch>u{background:color-mix(in srgb,var(--c) 58%,#2a262d);box-shadow:inset 4px 6px 7px #000b,inset 1px 2px 2px #000d,-1px -1px 1px #000c,1px 2px 0 #ffffff33}
 /* Phones: the logo grows behind the signs when the page scrolls, never over them */
 @media(max-width:820px){#hangK,#hangT{position:relative;z-index:2}#hangL{position:relative;z-index:0}}
+/* The lamp on the logo: a bright copy of the whole picture, seen only in the pool of light around the pointer */
+#logo .gleam{mix-blend-mode:normal;background:url(logo.webp) 0 0/100% 100%,url(steel-plate-l.webp) 0 0/100% 100%;filter:brightness(1.4) sepia(.1);transition:transform .8s ease-out;-webkit-mask:radial-gradient(circle 210px at var(--x,50%) var(--y,50%),#000 12%,#000b 42%,#0000);mask:radial-gradient(circle 210px at var(--x,50%) var(--y,50%),#000 12%,#000b 42%,#0000)}#logo .gleam b{display:none}#logo.hit .gleam{animation:hit .5s}
 </style>
 </head>
 <body>
@@ -410,10 +412,10 @@ bar.addEventListener('pointermove',e=>{const b=bar.getBoundingClientRect();bar.s
 size();new ResizeObserver(size).observe(bar);if(!calm)requestAnimationFrame(flow)}
 // Fast scrolling throws the petals the other way
 let lastY=scrollY;addEventListener('scroll',()=>{const d=Math.max(-90,Math.min(90,scrollY-lastY));lastY=scrollY;if(!calm)for(const e of E)e.dy=Math.max(-26,Math.min(26,e.dy-d*.07*(e.m||1)));},{passive:true});
-addEventListener('pointermove',e=>{ptr={x:e.clientX,y:e.clientY};if(!calm&&e.pointerType==='mouse'&&E.length<400)E.push({x:e.clientX+8,y:e.clientY+8,r:1+rnd(1.6),v:0,dx:rnd(2)-1,dy:rnd(2),k:0,life:.7});if(!calm&&e.pointerType==='mouse'&&scrollY<innerHeight)$('logo').firstChild.style.transform=`translate(${(e.clientX/W-.5)*18}px,${(e.clientY/H-.5)*14}px)`});
+addEventListener('pointermove',e=>{ptr={x:e.clientX,y:e.clientY};if(!calm&&e.pointerType==='mouse'&&E.length<400)E.push({x:e.clientX+8,y:e.clientY+8,r:1+rnd(1.6),v:0,dx:rnd(2)-1,dy:rnd(2),k:0,life:.7});if(!calm&&e.pointerType==='mouse'&&scrollY<innerHeight)$('logo').firstChild.style.transform=`translate(${(e.clientX/W-.5)*5}px,${(e.clientY/H-.5)*4}px)`,$('logo').lastElementChild.style.transform=$('logo').firstChild.style.transform});
 addEventListener('click',e=>{if(e.detail)burst(e.clientX,e.clientY,14,8)});
-// ----- Chains: each sign is a pendulum. Air moves it a little all the time, the pointer, a scroll or a tap push it. Its light on the wall goes with it
-const RIG=[['K',1.700,2.100,0],['L',1.100,1.600,2],['T',1.700,1.950,4]].map(([k,amp,pull,at])=>({box:$('hang'+k),lit:$('lit'+k),amp,pull,at,a:0,v:0,rx:0,ry:0,on:0,gleam:$('hang'+k).querySelector('.gleam')}));
+// ----- Chains: each sign is a heavy pendulum: slow (5.5 to 6.6 s there and back), hard to push, long to stop. Air moves it a little all the time, the pointer, a scroll or a tap push it. Its light on the wall goes with it
+const RIG=[['K',.85,1.150,0],['L',.5,.95,2],['T',.8,1.080,4]].map(([k,amp,pull,at])=>({box:$('hang'+k),lit:$('lit'+k),amp,pull,at,a:0,v:0,rx:0,ry:0,sx:0,sy:0,gleam:$('hang'+k).querySelector('.gleam')}));
 if(!calm){let was=0,lag=0;
   // The lamp trails the pointer a little and goes out when the pointer leaves
   const M={x:0,y:0,lx:0,ly:0,on:0,want:0},litM=$('litM'),wall=$('wall');let count=0;
@@ -422,25 +424,32 @@ if(!calm){let was=0,lag=0;
   const lamp=s=>{if(count++%45===0)spots();const k=1-Math.exp(-s*9);M.lx+=(M.x-M.lx)*k;M.ly+=(M.y-M.ly)*k;M.on+=(M.want-M.on)*(1-Math.exp(-s*5));
     if(lag<3000){litM.style.transform='translate('+(M.lx-280).toFixed(1)+'px,'+(M.ly+scrollY-M.top-280).toFixed(1)+'px)';litM.style.opacity=(M.on*.9).toFixed(3)}};
   // A sign near the pointer leans to it, and the light on its steel sits where the pointer is
-  const lean=(r,s)=>{const dx=M.lx-r.x,dy=M.ly+scrollY-r.y,near=M.on*Math.exp(-((dx/r.w)**2+(dy/r.h)**2)*1.100),k=1-Math.exp(-s*7),lim=v=>Math.max(-1,Math.min(1,v));
-    r.ry+=(lim(dx/r.w*2)*11*near-r.ry)*k;r.rx+=(-lim(dy/r.h*2)*5*near-r.rx)*k;r.box.style.transform=Math.abs(r.rx)+Math.abs(r.ry)<.03?'none':'perspective(1100px) rotateX('+r.rx.toFixed(2)+'deg) rotateY('+r.ry.toFixed(2)+'deg)';
-    r.gleam.style.opacity=Math.min(1,near*1.500).toFixed(3);r.gleam.firstChild.style.transform='translate('+(dx+r.w/2).toFixed(1)+'px,'+(dy+r.h/2).toFixed(1)+'px)'};const sway=now=>{requestAnimationFrame(sway);const gap=now-was;was=now;if(scrollY>innerHeight||gap>250)return;
+  const lean=(r,s)=>{const dx=M.lx-r.x,dy=M.ly+scrollY-r.y,near=M.on*Math.exp(-((dx/r.w)**2+(dy/r.h)**2)*1.100),lim=v=>Math.max(-1,Math.min(1,v));
+    r.sy+=((lim(dx/r.w*2)*5*near-r.ry)*7-r.sy*3)*s;r.ry+=r.sy*s;r.sx+=((-lim(dy/r.h*2)*2.200*near-r.rx)*7-r.sx*3)*s;r.rx+=r.sx*s;r.box.style.transform=Math.abs(r.rx)+Math.abs(r.ry)<.03?'none':'perspective(1100px) rotateX('+r.rx.toFixed(2)+'deg) rotateY('+r.ry.toFixed(2)+'deg)';
+    r.gleam.style.opacity=Math.min(1,near*1.500).toFixed(3);r.gleam.style.setProperty('--x',(dx+r.w/2).toFixed(1)+'px');r.gleam.style.setProperty('--y',(dy+r.h/2).toFixed(1)+'px');r.gleam.firstChild.style.transform='translate('+(dx+r.w/2).toFixed(1)+'px,'+(dy+r.h/2).toFixed(1)+'px)'};const sway=now=>{requestAnimationFrame(sway);const gap=now-was;was=now;if(scrollY>innerHeight||gap>250)return;
   const s=Math.min(.034,gap/1000),t=now/1000;lamp(s);lag=Math.max(0,lag+(gap>45?gap:-gap*1.5)); // a slow device keeps the chains, its lights stand still
-  for(const r of RIG){const air=r.amp*(.75*Math.sin(t*1.050+r.at)+.35*Math.sin(t*1.730+r.at*2));r.v+=((air-r.a)*r.pull*r.pull-r.v*.55)*s;r.a=Math.max(-5,Math.min(5,r.a+r.v*s));
+  for(const r of RIG){const air=r.amp*(.75*Math.sin(t*.52+r.at)+.35*Math.sin(t*.87+r.at*2));r.v+=((air-r.a)*r.pull*r.pull-r.v*.36)*s;r.a=Math.max(-3,Math.min(3,r.a+r.v*s));
     r.box.style.rotate=r.a.toFixed(3)+'deg';lean(r,s);if(lag<3000){r.lit.style.transform='translateX('+(-r.a*W*.022).toFixed(1)+'px)';r.lit.style.opacity=(.88-Math.abs(r.a)*.03+r.a*.02).toFixed(3)}}};requestAnimationFrame(sway);
-  for(const r of RIG){r.box.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')r.v=Math.max(-9,Math.min(9,r.v-e.movementX*.09))});r.box.addEventListener('pointerdown',e=>{const b=r.box.getBoundingClientRect();r.v+=e.clientX<b.left+b.width/2?-7:7})}
-  let y=scrollY;addEventListener('scroll',()=>{const d=scrollY-y;y=scrollY;if(scrollY<innerHeight)RIG.forEach((r,i)=>r.v=Math.max(-9,Math.min(9,r.v+d*.02*(i%2?-1:1))))},{passive:true})}
+  for(const r of RIG){r.box.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')r.v=Math.max(-2,Math.min(2,r.v-e.movementX*.010))});r.box.addEventListener('pointerdown',e=>{const b=r.box.getBoundingClientRect();r.v+=e.clientX<b.left+b.width/2?-1.500:1.500})}
+  let y=scrollY;addEventListener('scroll',()=>{const d=scrollY-y;y=scrollY;if(scrollY<innerHeight)RIG.forEach((r,i)=>r.v=Math.max(-2,Math.min(2,r.v+d*.004*(i%2?-1:1))))},{passive:true})}
 // ----- Lights: each lever puts one neon out or back on. A soft click, made here. Nothing is kept: the next visit starts lit
-{let snd;const due={},tick=on=>{try{snd??=new AudioContext();const n=snd.sampleRate*.05|0,b=snd.createBuffer(1,n,snd.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/n*(on?16:11));const s=snd.createBufferSource(),f=snd.createBiquadFilter(),v=snd.createGain();s.buffer=b;f.type='bandpass';f.frequency.value=on?2600:1500;f.Q.value=1.200;v.gain.value=.5;s.connect(f).connect(v).connect(snd.destination);s.start()}catch{}};
+{let snd;
+// The sound of a bad neon: mains hum and sparks, made here. parts = [start, length] in seconds. A browser allows sound only after the first click or key
+const arc=(parts,vol)=>{if(snd?.state!=='running')return;const R=snd.sampleRate,end=Math.max(...parts.map(p=>p[0]+p[1])),n=R*(end+.05)|0,b=snd.createBuffer(1,n,R),d=b.getChannelData(0);let sp=0;
+  for(let i=0;i<n;i++){const t=i/R,m=Math.sin(314.16*t);let e=0;for(const [at,len] of parts){const u=t-at;if(u>=0&&u<len)e=Math.max(e,Math.min(1,u/.002)*Math.min(1,(len-u)/.02)*(.35+.65*Math.exp(-u*7)))}
+    if(Math.random()<.012*m**6)sp=1;sp*=.988;d[i]=e*(Math.tanh(5*Math.sin(628.32*t))*.22+(Math.random()*2-1)*(sp*.85+.06*Math.abs(m)))}
+  const s=snd.createBufferSource(),h=snd.createBiquadFilter(),l=snd.createBiquadFilter(),v=snd.createGain();s.buffer=b;h.type='highpass';h.frequency.value=180;l.type='lowpass';l.frequency.value=7000;v.gain.value=vol;s.connect(h).connect(l).connect(v).connect(snd.destination);s.start()};
+// The logo and the headline flicker in CSS: the moments are read from their own keyframes, so sound and light cannot drift apart. Silent with the Logo lever down, further down the page, and while a song, a clip or the stream plays
+if(!calm){for(const n of ['click','keydown','pointerup'])addEventListener(n,()=>{try{snd??=new AudioContext();if(snd.state!=='running')snd.resume()}catch{}});
+  const plan=(el,name,dark,vol)=>{let a,ev,was=0;return()=>{if(!a||a.playState==='idle'){a=el.getAnimations().find(x=>x.animationName===name);if(!a)return;let off=false,pre=0;ev=[];for(const k of a.effect.getKeyframes()){const now=dark(k);if(now!==off)ev.push([now?pre:k.computedOffset,!now]);off=now;pre=k.computedOffset}was=a.effect.getComputedTiming().progress??0}
+    const c=a.effect.getComputedTiming(),p=c.progress;if(p==null)return;const step=p-was;ev.forEach(([at,on],i)=>{if(step>0&&step<.03&&at>was&&at<=p){const next=ev[i+1]?.[0]??1;on?arc([[0,Math.min(.45,(next-at)*12)]],vol):arc([[0,.07]],vol*.6)}});was=p}};
+  const seen=[plan($('logo').firstElementChild,'lamp',k=>/\(0?\.3\)/.test(k.filter),.2),plan(document.querySelector('h1'),'power',k=>/125, 70, 80|7d4650/.test(k.color),.1)];
+  setInterval(()=>{if(document.hidden||scrollY>innerHeight*.7||$('top').classList.contains('offL')||playing||!tune.paused||!vid.muted&&!vid.paused)return;seen.forEach(f=>f())},30)}
+const due={},tick=on=>{try{snd??=new AudioContext();const n=snd.sampleRate*.05|0,b=snd.createBuffer(1,n,snd.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/n*(on?16:11));const s=snd.createBufferSource(),f=snd.createBiquadFilter(),v=snd.createGain();s.buffer=b;f.type='bandpass';f.frequency.value=on?2600:1500;f.Q.value=1.200;v.gain.value=.5;s.connect(f).connect(v).connect(snd.destination);s.start()}catch{}};
 addEventListener('load',()=>['switch-off','sign-off','word-k-off','word-t-off'].forEach(n=>new Image().src='steel-'+n+'.webp'));
-$('lights').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.light,on=b.getAttribute('aria-checked')!=='true',c=$('top').classList;b.setAttribute('aria-checked',on);due[k]?.forEach(clearTimeout);due[k]=[];c.toggle('off'+k,!on);if(on&&!calm)due[k]=[80,230,310,440].map((t,i)=>setTimeout(()=>c.toggle('off'+k,i%2===0),t));tick(on)}}
+$('lights').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.light,on=b.getAttribute('aria-checked')!=='true',c=$('top').classList;b.setAttribute('aria-checked',on);due[k]?.forEach(clearTimeout);due[k]=[];c.toggle('off'+k,!on);if(on&&!calm)due[k]=[80,230,310,440].map((t,i)=>setTimeout(()=>c.toggle('off'+k,i%2===0),t)),arc([[0,.08],[.23,.08],[.44,.5]],.24);tick(on)}}
 const voice=new Audio();
 addEventListener('click',e=>{const a=e.target.closest?.('[data-link]');if(a)track('link',a.dataset.link[0].toUpperCase()+a.dataset.link.slice(1))});
-// The mouse comes over the logo: the logo, its halo and the red light on the wall flash twice, together. Never with its lever down or reduced motion
-{let last=0;$('logo').addEventListener('pointerenter',e=>{const now=performance.now();if(e.pointerType!=='mouse'||calm||$('top').classList.contains('offL')||now-last<1000)return;last=now;
-  const go=(el,hi,lo,pseudoElement)=>el.animate([{...hi,offset:0},{...lo,offset:.22},{...hi,offset:.34},{...hi,offset:.46}],{duration:850,easing:'ease-out',pseudoElement});
-  go($('logo').firstElementChild,{filter:'brightness(1.9) saturate(1.15)'},{filter:'brightness(.55)'});go($('logo'),{opacity:1,scale:1.12},{opacity:.25,scale:1},'::before');
-  go($('litL'),{opacity:1,filter:'brightness(1.9)'},{opacity:.3,filter:'brightness(1)'});go($('top'),{opacity:0},{opacity:.6},'::after')})}
 $('logo').onclick=()=>{track('logo');const l=$('logo'),r=l.getBoundingClientRect();l.classList.remove('hit');void l.offsetWidth;l.classList.add('hit');burst(r.left+r.width/2,r.top+r.height/2,260,34);if(!voice.src)voice.src=MEDIA+'videos/say.mp3';voice.currentTime=0;voice.play().catch(()=>{})};
 
 // ----- Live status. null = could not be checked
