@@ -521,10 +521,6 @@ $('accX').onclick=()=>dlg.close();
 // A click outside the frame closes the window. Not while a message is being written
 let downOut=false;const out=e=>{if(!dlg.open||asking||recovering||e.target!==dlg)return false;const r=dlg.getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom};
 dlg.addEventListener('pointerdown',e=>{downOut=out(e)});dlg.addEventListener('click',e=>{if(downOut&&out(e))dlg.close();downOut=false});
-// What ai.js may use: ask in the member's name, and open the account window. It never gets the member's key itself
-window.o1Me={window:()=>$('accBtn').click(),async ask(b){if(peek)return{error:'off'};await ident;if(!user)return{error:'join'};
-  const {data:{session:s}}=await sb.auth.getSession();if(!s)return{error:'join'};
-  const r=await fetch(cfg.url+'/functions/v1/assistant',{method:'POST',headers:{Authorization:'Bearer '+s.access_token,apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify(b)});return r.status===404?{error:'setup'}:r.json()}};
 $('accBtn').onclick=()=>{doneAsking();const go=()=>{if(user?.admin&&!recovering){toAdmin();return true}};if(go())return;if(!ready)body.innerHTML='<p>One moment.</p>';open();start().then(go)};
 $('noteBtn').onclick=()=>{asking=true;body.innerHTML=noteForm();open()};
 $('collabBtn').onclick=()=>{asking=true;body.innerHTML=collabForm();open()};
